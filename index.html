@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparador de cláusulas</title>
+<meta name="description" content="Ferramenta de comparação de cláusulas de escrituras de emissão de debêntures. À esquerda fica a minuta em negociação (PDF, DOCX ou texto colado); ao clicar numa cláusula, a direita mostra como o mesmo tema foi redigido em escrituras-precedente, com documento, cláusula e página e diferenças destacadas. Parecido com um comparador de redlines ou uma base de precedentes jurídicos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE: formal e preciso, como uma mesa de trabalho de advogado; nada decorativo.
+   IDEA: duas folhas lado a lado — a minuta anotada e o caderno de precedentes.
+   PICTURE: a própria ferramenta: documento numerado à esquerda, cartões de precedentes à direita.
+   COLOUR and TYPE: branco, tinta #14110f, ultramarino #1d2bd8 como acento; Spectral nos números e títulos, Inter no texto.
+   LAYOUT: barra fina no topo, duas colunas roláveis de altura cheia; empilha abaixo de 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--paper:light-dark(#ffffff,#121426);--ink:light-dark(#14110f,#ecebf2);--mute:light-dark(#5d5a66,#a4a3b4);--line:light-dark(#e3e2e8,#262a40);--soft:light-dark(#f4f4f7,#171a2e);--acc:light-dark(#1d2bd8,#8c96ff);--accsoft:light-dark(#e9ebfd,#1d2350);--del:light-dark(#b3261e,#ff8a80);--delsoft:light-dark(#fdecea,#3a1716);--ins:light-dark(#1d2bd8,#aab2ff);--inssoft:light-dark(#e3e6ff,#232b66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.serif{font-family:Spectral,Georgia,serif}
+header{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px max(2vw,14px);border-bottom:1px solid var(--line);background:var(--paper)}
+header h1{font:600 24px/1.1 Spectral,Georgia,serif;margin:0;letter-spacing:-.01em}
+header .sub{color:var(--mute);font-size:13px}
+header .acts{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:40px;padding:8px 14px;border:1px solid var(--line);background:var(--paper);border-radius:8px;font-weight:500;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+:root[data-theme=dark] .btn.pri{color:#0d0e18}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.pri{color:#0d0e18}}
+.btn.sm{min-height:34px;padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);height:calc(100vh - 66px)}
+.pane{overflow:auto;position:relative}
+#left{border-right:1px solid var(--line);background:var(--paper)}
+#right{background:var(--soft)}
+.bar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 18px;background:inherit;border-bottom:1px solid var(--line)}
+#left .bar{background:var(--paper)}#right .bar{background:var(--soft)}
+.docname{font:500 17px/1.25 Spectral,Georgia,serif;flex:1 1 220px}
+.docname small{display:block;font:12px Inter,sans-serif;color:var(--mute)}
+select,input[type=search],input[type=text]{min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:6px 10px;font-size:14px}
+input[type=search]{flex:1 1 160px}
+.doc{padding:8px 18px 80px;max-width:820px}
+.sec{font:600 13px/1.3 Inter,sans-serif;letter-spacing:.02em;color:var(--mute);margin:22px 0 6px;padding-left:64px}
+.u{display:grid;grid-template-columns:58px minmax(0,1fr);gap:6px;padding:6px 8px 6px 0;border-radius:6px;cursor:pointer;border-left:3px solid transparent}
+.u:hover{background:var(--soft)}
+.u.sel{background:var(--accsoft);border-left-color:var(--acc)}
+.u .n{font:600 14px/1.55 Spectral,Georgia,serif;text-align:right;color:var(--ink);padding-right:4px}
+.u.it .n{font-weight:500;color:var(--mute)}
+.u.it .tx{padding-left:14px}
+.u .tx{font-size:14.5px}
+.u .tt{font-weight:600}
+.u.an .n,.u.pre .n{font-size:12px;color:var(--mute)}
+.chip{display:inline-block;font-size:12px;line-height:1.3;padding:2px 8px;border-radius:99px;background:var(--accsoft);color:var(--acc);font-weight:500;white-space:nowrap;margin:0 4px 0 0}
+.chip.g{background:var(--soft);color:var(--mute);border:1px solid var(--line)}
+.u .chip{margin-left:6px;vertical-align:1px;opacity:0;transition:opacity .15s}
+.u:hover .chip,.u.sel .chip{opacity:1}
+.clamp{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+#floatSel{position:absolute;z-index:9;display:none}
+.rp{padding:16px 18px 80px;max-width:900px}
+.empty{padding:40px 22px;color:var(--mute);max-width:520px}
+.empty h2{font:500 28px/1.15 Spectral,Georgia,serif;color:var(--ink);margin:0 0 10px}
+.q{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.q .lab{font:600 20px/1.2 Spectral,Georgia,serif}
+.q .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.q .body{font-size:14px;color:var(--ink);white-space:pre-wrap}
+.opts{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:4px 0 14px;font-size:14px;color:var(--mute)}
+.opts label{display:inline-flex;gap:6px;align-items:center;min-height:36px;cursor:pointer}
+.opts input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.card .hd{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:12px 16px 6px}
+.card .op{font:600 19px/1.2 Spectral,Georgia,serif}
+.card .dn{font-size:12.5px;color:var(--mute);flex-basis:100%}
+.m{padding:8px 16px 12px;border-top:1px solid var(--line)}
+.m:first-of-type{border-top:0}
+.m .ref{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;margin-bottom:6px}
+.m .ref b{font:600 15px Spectral,Georgia,serif}
+.m .ctx{font-size:12.5px;color:var(--mute);margin-bottom:4px}
+.m .tx{font-size:14px;white-space:pre-wrap}
+.meter{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:12px}
+.meter i{display:inline-block;width:56px;height:6px;border-radius:3px;background:var(--line);overflow:hidden;position:relative}
+.meter i b{position:absolute;inset:0 auto 0 0;background:var(--acc)}
+.amd{font-size:12.5px;background:var(--accsoft);color:var(--acc);padding:6px 10px;border-radius:6px;margin:4px 0 8px}
+.amd button{border:0;background:none;color:inherit;text-decoration:underline;padding:0 0 0 6px;font-size:12.5px}
+.more{padding:6px 16px 12px}
+.lnk{border:0;background:none;color:var(--acc);padding:4px 0;font-size:13px;font-weight:500;min-height:32px}
+ins{background:var(--inssoft);color:var(--ins);text-decoration:none;border-radius:2px}
+del{background:var(--delsoft);color:var(--del);text-decoration:line-through;border-radius:2px}
+.legend{font-size:12px;color:var(--mute)}
+.none{padding:10px 16px 14px;color:var(--mute);font-size:13.5px}
+.none.absent{color:var(--ink);font-size:14.5px;padding-top:4px}
+.pick{margin-bottom:4px}.opchk{border:1px solid var(--line);border-radius:99px;padding:2px 12px 2px 8px;background:var(--paper);color:var(--ink)}
+.opchk:has(input:not(:checked)){color:var(--mute);background:transparent}
+dialog{border:1px solid var(--line);border-radius:12px;padding:0;background:var(--paper);color:var(--ink);width:min(760px,94vw);max-height:88vh}
+dialog::backdrop{background:rgb(10 10 20/.45)}
+.dlg{padding:18px 20px;overflow:auto;max-height:84vh}
+.dlg h2{font:600 22px Spectral,Georgia,serif;margin:0 0 10px}
+.dlg table{width:100%;border-collapse:collapse;font-size:13.5px;margin:6px 0 16px}
+.dlg td,.dlg th{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.dlg th{font-weight:600;color:var(--mute);font-size:12.5px}
+.dlg td.r{text-align:right;white-space:nowrap}
+.form{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.form .full{grid-column:1/-1}
+textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--paper);font-size:14px}
+.status{font-size:13px;color:var(--mute);min-height:20px}
+.prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:8px 0}
+.prog b{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+.note{font-size:12.5px;color:var(--mute)}
+#loading{padding:40px 22px;color:var(--mute)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);height:auto}.pane{overflow:visible}#left{border-right:0;border-bottom:1px solid var(--line);max-height:70vh;overflow:auto}.bar{position:static}.form{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){header h1{font-size:21px}.u{grid-template-columns:44px minmax(0,1fr)}.sec{padding-left:50px}.doc,.rp{padding-inline:10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Comparador de cláusulas</h1><div class="sub">Minuta em negociação × escrituras-precedente de debêntures</div></div>
+  <div class="acts">
+    <label class="btn pri" for="fileIn">Abrir minuta (PDF ou DOCX)</label>
+    <input type="file" id="fileIn" accept=".pdf,.docx,.txt" hidden>
+    <button class="btn" id="pasteBtn" type="button">Colar texto</button>
+    <button class="btn" id="precBtn" type="button">Precedentes</button>
+  </div>
+</header>
+<main>
+  <section class="pane" id="left" aria-label="Minuta">
+    <div class="bar">
+      <div class="docname" id="docName">Carregando precedentes…</div>
+      <select id="themeFilter" aria-label="Filtrar por tema"><option value="">Todos os temas</option></select>
+      <input type="search" id="find" placeholder="Buscar na minuta" aria-label="Buscar na minuta">
+    </div>
+    <div class="doc" id="doc"><div id="loading">Carregando a base de precedentes… <span id="lp"></span></div></div>
+    <button class="btn sm pri" id="floatSel" type="button">Comparar trecho selecionado</button>
+  </section>
+  <section class="pane" id="right" aria-label="Precedentes">
+    <div id="rp" class="rp"><div class="empty"><h2>Selecione uma cláusula</h2><p>Clique em qualquer cláusula da minuta, ou selecione um trecho com o mouse, para ver como o mesmo tema foi redigido nas escrituras-precedente.</p></div></div>
+  </section>
+</main>
+
+<dialog id="pasteDlg"><div class="dlg">
+  <h2>Colar texto da minuta</h2>
+  <p class="note">Cole a minuta inteira ou só algumas cláusulas. Mantenha a numeração (ex.: 6.1.2, (a), (i)) no início de cada parágrafo.</p>
+  <label class="form full"><span class="note">Nome</span><input type="text" id="pasteName" value="Minuta colada"></label>
+  <p><textarea id="pasteTx" placeholder="6.1. Constituem Eventos de Inadimplemento…"></textarea></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Cancelar</button><button class="btn pri" type="button" id="pasteOk">Usar este texto</button></div>
+</div></dialog>
+
+<dialog id="precDlg"><div class="dlg">
+  <h2>Base de precedentes</h2>
+  <div id="precList"></div>
+  <p class="note">A base é fixa e contém apenas escrituras públicas. Sua minuta é lida no seu próprio navegador e não é enviada a nenhum servidor.</p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Fechar</button></div>
+</div></dialog>
+
+<script src="engine.js"></script>
+<script>
+{
+const E = Engine, $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TH = id => (E.THEME_BY_ID[id] || E.THEME_BY_ID.outros).l;
+const CDN = { pdf: 'lib/pdf.min.js', pdfw: 'lib/pdf.worker.min.js', zip: 'lib/jszip.min.js' };
+let DOCS = [], BASE_IDS = new Set(), PU = [], IDX = null, MIN = null, SEL = null, CUR_THEME = null, SHOW_DIFF = false, PER_OP = 1;
+const opts = (() => { try { return JSON.parse(localStorage.getItem('cc_opts') || '{}'); } catch (e) { return {}; } })();
+SHOW_DIFF = !!opts.diff; PER_OP = opts.per || 1; const HIDE = new Set(opts.hide || []);
+const saveOpts = () => { try { localStorage.setItem('cc_opts', JSON.stringify({ diff: SHOW_DIFF, per: PER_OP, hide: [...HIDE] })); } catch (e) {} };
+
+// ---------- scripts sob demanda ----------
+const loaded = {};
+function loadScript(u) { return loaded[u] = loaded[u] || new Promise((ok, ko) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => ko(new Error('Falha ao carregar ' + u)); document.head.appendChild(s); }); }
+async function pdfLib() { await loadScript(CDN.pdf); const L = window.pdfjsLib; L.GlobalWorkerOptions.workerSrc = CDN.pdfw; return L; }
+async function fileToPages(file, onProg) {
+  const buf = new Uint8Array(await file.arrayBuffer()), nm = file.name.toLowerCase();
+  if (nm.endsWith('.pdf')) return { pages: await E.pdfToPages(await pdfLib(), buf, onProg), virt: false };
+  if (nm.endsWith('.docx')) { await loadScript(CDN.zip); return { pages: await E.docxToPages(window.JSZip, buf), virt: true }; }
+  return { pages: E.textToPages(new TextDecoder().decode(buf)), virt: true };
+}
+
+// ---------- índice de precedentes ----------
+function rebuildIndex() {
+  PU = [];
+  DOCS.forEach((d, di) => { if (d.base) return; d.u.forEach((u, ui) => { if (u.k === 'pre') return; PU.push({ di, ui }); }); });
+  IDX = new E.Index(PU.map(p => DOCS[p.di].u[p.ui]));
+}
+const docById = id => DOCS.find(d => d.id === id);
+
+// ---------- minuta ----------
+function setMinuta(m, keep) {
+  MIN = m; SEL = null; CUR_THEME = null;
+  $('#docName').innerHTML = esc(m.nome) + '<small>' + esc(m.sub || '') + '</small>';
+  renderDoc();
+  $('#rp').innerHTML = '<div class="empty"><h2>Selecione uma cláusula</h2><p>Clique em qualquer cláusula da minuta, ou selecione um trecho com o mouse, para ver como o mesmo tema foi redigido nas escrituras-precedente.</p></div>';
+  if (!keep && !m.demo) { try { localStorage.setItem('cc_minuta', JSON.stringify(m)); } catch (e) {} }
+}
+function renderDoc() {
+  const f = $('#themeFilter').value, q = E.norm($('#find').value.trim());
+  let lastH = null, html = '';
+  MIN.u.forEach((u, i) => {
+    if (f && u.th !== f && !(u.ts || []).includes(f)) return;
+    if (q && !E.norm((u.t || '') + ' ' + u.x).includes(q)) return;
+    const h = u.a ? u.a + (u.h ? ' — ' + u.h : '') : (u.h || '');
+    if (h && h !== lastH && u.k !== 'anexo') html += '<div class="sec">' + esc(h) + '</div>';
+    lastH = h;
+    const cls = 'u' + (u.k === 'i' ? ' it' : '') + (u.k === 'anexo' ? ' an' : '') + (u.k === 'pre' ? ' pre' : '') + (SEL && SEL.i === i ? ' sel' : '');
+    const num = u.k === 'i' ? '(' + u.it + ')' : u.k === 'anexo' ? u.a : u.k === 'pre' ? 'Preâmb.' : u.n;
+    const tx = u.k === 'anexo' ? '<span class="tt">' + esc(u.h || u.t) + '</span> ' + esc(u.x.slice(0, 400)) + (u.x.length > 400 ? '…' : '') : esc(u.x);
+    html += '<div class="' + cls + '" data-i="' + i + '" tabindex="0" role="button"><div class="n">' + esc(num) + '</div><div class="tx">' + tx + '<span class="chip">' + esc(TH(u.th)) + '</span></div></div>';
+  });
+  $('#doc').innerHTML = html || '<p class="empty">Nenhuma cláusula com esse filtro.</p>';
+}
+function selectUnit(i, scroll, auto) {
+  const u = MIN.u[i]; SEL = { i, u, x: bodyWithKids(MIN.u, i, 8), t: u.t, label: minLabel(u) }; CUR_THEME = u.th;
+  document.querySelectorAll('.u.sel').forEach(e => e.classList.remove('sel'));
+  const el = document.querySelector('.u[data-i="' + i + '"]'); if (el) { el.classList.add('sel'); if (scroll) el.scrollIntoView({ block: 'center' }); }
+  renderRight();
+  if (!auto && window.matchMedia('(max-width:900px)').matches) $('#right').scrollIntoView({ behavior: 'smooth' });
+}
+function isDesc(arr, j, i) { let g = 0, p = arr[j].par; while (p != null && g++ < 12) { if (p === i) return true; p = arr[p].par; } return false; }
+function kids(arr, i, max) { const out = []; for (let j = i + 1; j < arr.length && out.length < (max || 12); j++) { if (!isDesc(arr, j, i)) break; out.push(arr[j]); } return out; }
+const titleOnly = u => u.k === 'c' && u.x.length < 110 && !/[.;]$/.test(u.x);
+function bodyWithKids(arr, i, max) { const u = arr[i]; if (!titleOnly(u) && !(u.k === 'c' && /:$/.test(u.x))) return u.x; const ks = kids(arr, i, max); return u.x + (ks.length ? '\n' + ks.map(k => (k.k === 'i' ? '(' + k.it + ') ' : k.n + ' ') + k.x).join('\n') : ''); }
+function minLabel(u) { return u.k === 'pre' ? 'Preâmbulo' : u.k === 'anexo' ? u.a : 'Cláusula ' + u.n + (u.it ? ' (' + u.it + ')' : ''); }
+
+// ---------- correspondências ----------
+function findMatches() {
+  const qtext = (SEL.t || '') + ' ' + SEL.x, th = CUR_THEME;
+  const { scores, q } = IDX.search(qtext);
+  const byOp = new Map();
+  for (let k = 0; k < PU.length; k++) {
+    const s = scores[k]; if (!s) continue;
+    const { di, ui } = PU[k], d = DOCS[di];
+    if (MIN.srcId && d.id === MIN.srcId) continue;
+    const u = d.u[ui], inT = u.th === th || (u.ts || []).includes(th);
+    const adj = s * (inT ? 1 : 0.3) * (u.a ? 0.6 : 1);
+    const key = d.op; if (HIDE.has(key)) continue; if (!byOp.has(key)) byOp.set(key, []);
+    byOp.get(key).push({ k, di, ui, s: adj, inT });
+  }
+  const ops = [];
+  byOp.forEach((arr, op) => { arr.sort((a, b) => b.s - a.s); arr.length = Math.min(arr.length, 6); arr.forEach(m => { if (m.inT && IDX.coverage(q, m.k) < 0.45) m.inT = false; }); ops.push({ op, arr, best: arr[0].s }); });
+  // operações sem nenhuma correspondência também aparecem
+  const seen = new Set(ops.map(o => o.op));
+  DOCS.forEach(d => { if (!d.base && !seen.has(d.op) && !HIDE.has(d.op) && !(MIN.srcId && d.id === MIN.srcId)) { seen.add(d.op); ops.push({ op: d.op, arr: [], best: 0 }); } });
+  ops.sort((a, b) => (b.arr[0] && b.arr[0].inT) - (a.arr[0] && a.arr[0].inT) || b.best - a.best);
+  return { ops, q };
+}
+
+function unitText(d, u) { return (u.t && !u.x.startsWith(u.t) ? u.t + ': ' : '') + u.x; }
+function renderMatchText(text) {
+  if (!SHOW_DIFF) return esc(text);
+  const df = E.diff(SEL.x, text);
+  if (!df) return esc(text) + '<div class="note">Texto longo demais para destacar diferenças.</div>';
+  return df.map(p => p.t === '=' ? esc(p.s) : p.t === '+' ? '<ins>' + esc(p.s) + '</ins>' : '<del>' + esc(p.s) + '</del>').join(' ');
+}
+function matchHTML(m, q) {
+  const d = DOCS[m.di]; let u = d.u[m.ui], src = d, amNote = '';
+  const showOrig = !!(m.orig);
+  if (u.am && u.am.length) {
+    const a = u.am[u.am.length - 1], ad = docById(a.d), au = ad && ad.u[a.i];
+    if (au) {
+      if (!showOrig) { src = ad; u = Object.assign({}, u, { x: au.x, p: au.p, q: au.q }); }
+      amNote = '<div class="amd">' + (showOrig ? 'Redação original. Esta cláusula foi alterada pelo ' : 'Nova redação dada pelo ') + esc(ad.nome) + ' (p. ' + au.p + ').<button type="button" data-orig="' + m.k + '">' + (showOrig ? 'Ver nova redação' : 'Ver redação original') + '</button></div>';
+    }
+  }
+  const par = u.par != null ? d.u[u.par] : null;
+  const ctx = par && u.k === 'i' ? '<div class="ctx">Parte da Cl. ' + esc(par.n) + ': “' + esc(par.x.slice(0, 160)) + (par.x.length > 160 ? '…' : '') + '”</div>' : '';
+  const ov = Math.round(IDX.coverage(q, m.k) * 100);
+  const pg = u.q && u.q !== u.p ? 'p. ' + u.p + '–' + u.q : 'p. ' + u.p;
+  const text = src === d && (titleOnly(u) || /:$/.test(u.x)) ? bodyWithKids(d.u, m.ui, 8) : unitText(d, u);
+  const chips = [u.th].concat(u.ts || []).map((t, i) => '<span class="chip' + (i ? ' g' : '') + '">' + esc(TH(t)) + '</span>').join('');
+  return '<div class="m"><div class="ref"><b>' + esc(E.label(u)) + '</b><span>' + esc(pg) + (src !== d ? ' do aditamento' : '') + '</span>' + chips +
+    (m.inT ? '' : '<span class="chip g">fora do tema</span>') +
+    '<span class="meter" title="Quanto dos termos da cláusula da minuta aparece neste precedente"><i><b style="width:' + ov + '%"></b></i>' + ov + '%</span>' +
+    '<button class="lnk" type="button" data-copy="' + m.k + '">Copiar</button></div>' + amNote + ctx +
+    '<div class="tx">' + renderMatchText(text) + '</div></div>';
+}
+let LAST = null; const ORIG = new Set(), EXPAND = new Set(), NEAR = new Set();
+function renderRight() {
+  if (!SEL) return;
+  const { ops, q } = findMatches(); LAST = { ops, q };
+  const themeOpts = E.THEMES.concat([E.THEME_BY_ID.outros]).map(t => '<option value="' + t.id + '"' + (t.id === CUR_THEME ? ' selected' : '') + '>' + esc(t.l) + '</option>').join('');
+  let h = '<div class="q"><div class="lab">Comparando: ' + esc(SEL.label) + '</div>' +
+    '<div class="meta"><label class="note" for="selTheme">Tema</label><select id="selTheme">' + themeOpts + '</select>' + '</div>' +
+    '</div>';
+  const allOps = [...new Set(DOCS.filter(d => !d.base && !(MIN.srcId && d.id === MIN.srcId)).map(d => d.op))];
+  h += '<div class="opts pick"><span>Comparar com:</span>' + allOps.map(o => '<label class="opchk"><input type="checkbox" data-op="' + esc(o) + '"' + (HIDE.has(o) ? '' : ' checked') + '>' + esc(o) + '</label>').join('') + '</div>';
+  h += '<div class="opts"><label><input type="checkbox" id="optDiff"' + (SHOW_DIFF ? ' checked' : '') + '>Destacar diferenças em relação à minuta</label>' +
+    '<label>Por operação <select id="optPer"><option value="1"' + (PER_OP == 1 ? ' selected' : '') + '>melhor correspondência</option><option value="3"' + (PER_OP == 3 ? ' selected' : '') + '>3 melhores</option></select></label>' +
+    (SHOW_DIFF ? '<span class="legend"><ins>só no precedente</ins> · <del>só na minuta</del></span>' : '') + '</div>';
+  ops.forEach((o, oi) => {
+    const d0 = DOCS.find(d => d.op === o.op && !d.base);
+    const ads = DOCS.filter(d => d.base && docById(d.base) && docById(d.base).op === o.op);
+    h += '<article class="card"><div class="hd"><span class="op">' + esc(o.op) + '</span>' + (d0 && d0.data ? '<span class="note">Emissão ' + esc(d0.data) + '</span>' : '') +
+      '<span class="dn">' + esc(d0 ? d0.nome : '') + (ads.length ? ' · com ' + esc(ads.map(a => a.nome.split(' — ')[0]).join(', ')) : '') + (d0 && d0.arquivo ? ' · arquivo “' + esc(d0.arquivo) + '”' : '') + '</span></div>';
+    const good = o.arr.filter(m => m.inT);
+    if (!good.length) {
+      h += '<div class="none absent">Na escritura de ' + esc(o.op) + ' não há cláusula equivalente a esta.' + (o.arr.length ? ' <button class="lnk" type="button" data-near="' + esc(o.op) + '">' + (NEAR.has(o.op) ? 'Ocultar trecho mais parecido' : 'Ver o trecho mais parecido') + '</button>' : '') + '</div>';
+      if (NEAR.has(o.op) && o.arr[0]) { o.arr[0].orig = ORIG.has(o.arr[0].k); h += matchHTML(o.arr[0], q); }
+      h += '</article>'; return;
+    }
+    const list = good.slice(0, EXPAND.has(o.op) ? 6 : PER_OP);
+    list.forEach(m => { m.orig = ORIG.has(m.k); h += matchHTML(m, q); });
+    const rest = good.length - list.length;
+    if (rest > 0) h += '<div class="more"><button class="lnk" type="button" data-exp="' + esc(o.op) + '">Mais ' + rest + ' correspondência' + (rest > 1 ? 's' : '') + '</button></div>';
+    else if (EXPAND.has(o.op)) h += '<div class="more"><button class="lnk" type="button" data-exp="' + esc(o.op) + '">Mostrar menos</button></div>';
+    h += '</article>';
+  });
+  $('#rp').innerHTML = h;
+}
+let flashT; function flash(msg) { let f = $('#flash'); if (!f) { f = document.createElement('div'); f.id = 'flash'; f.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:92vw'; document.body.appendChild(f); } f.textContent = msg; f.style.display = 'block'; clearTimeout(flashT); flashT = setTimeout(() => f.style.display = 'none', 5000); }
+
+// ---------- eventos ----------
+$('#doc').addEventListener('click', e => { if (String(window.getSelection()).trim().length > 30) return; const el = e.target.closest('.u'); if (el) selectUnit(+el.dataset.i); });
+$('#doc').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('u')) { e.preventDefault(); selectUnit(+e.target.dataset.i); } });
+$('#left').addEventListener('mouseup', () => setTimeout(() => {
+  const s = window.getSelection(), t = String(s).trim(), fb = $('#floatSel');
+  if (t.length < 30 || !s.rangeCount || !$('#doc').contains(s.anchorNode)) { fb.style.display = 'none'; return; }
+  const r = s.getRangeAt(0).getBoundingClientRect(), lr = $('#left').getBoundingClientRect();
+  fb.style.top = (r.bottom - lr.top + $('#left').scrollTop + 6) + 'px'; fb.style.left = Math.max(8, Math.min(r.left - lr.left, lr.width - 240)) + 'px'; fb.style.display = 'inline-flex'; fb.dataset.t = t;
+}, 0));
+$('#floatSel').addEventListener('click', () => {
+  const t = $('#floatSel').dataset.t; $('#floatSel').style.display = 'none';
+  const sc = E.classify([{ i: 0, k: 'c', n: '', it: '', t: '', x: t, h: '' }])[0];
+  const el = window.getSelection().anchorNode && window.getSelection().anchorNode.parentElement && window.getSelection().anchorNode.parentElement.closest('.u');
+  const base = el ? MIN.u[+el.dataset.i] : null;
+  SEL = { i: -1, u: null, x: t, t: '', label: 'Trecho selecionado' + (base ? ' (' + minLabel(base) + ')' : '') }; CUR_THEME = sc.th !== 'outros' ? sc.th : (base ? base.th : 'outros');
+  renderRight();
+});
+$('#rp').addEventListener('change', e => {
+  if (e.target.id === 'selTheme') { CUR_THEME = e.target.value; renderRight(); }
+  if (e.target.id === 'optDiff') { SHOW_DIFF = e.target.checked; saveOpts(); renderRight(); }
+  if (e.target.dataset.op != null) { const o = e.target.dataset.op; e.target.checked ? HIDE.delete(o) : HIDE.add(o); saveOpts(); renderRight(); return; }
+  if (e.target.id === 'optPer') { PER_OP = +e.target.value; saveOpts(); renderRight(); }
+});
+$('#rp').addEventListener('click', e => {
+  const t = e.target;
+  if (t.id === 'selMore') { const b = $('#selBody'); b.classList.toggle('clamp'); t.textContent = b.classList.contains('clamp') ? 'Ver texto completo' : 'Recolher'; }
+  else if (t.dataset.orig != null) { const k = +t.dataset.orig; ORIG.has(k) ? ORIG.delete(k) : ORIG.add(k); renderRight(); }
+  else if (t.dataset.near != null) { const o = t.dataset.near; NEAR.has(o) ? NEAR.delete(o) : NEAR.add(o); renderRight(); }
+  else if (t.dataset.exp != null) { const o = t.dataset.exp; EXPAND.has(o) ? EXPAND.delete(o) : EXPAND.add(o); renderRight(); }
+  else if (t.dataset.copy != null) {
+    const box = t.closest('.m').querySelector('.tx'), ref = t.closest('.card').querySelector('.op').textContent + ', ' + t.closest('.m').querySelector('.ref b').textContent + ', ' + t.closest('.m').querySelector('.ref span').textContent;
+    const txt = box.innerText.replace(/\s+/g, ' ') + '\n(' + ref + ')';
+    navigator.clipboard.writeText(txt).then(() => flash('Redação copiada com a referência.'), () => flash('Não foi possível copiar; selecione o texto manualmente.'));
+  }
+});
+$('#themeFilter').addEventListener('change', renderDoc);
+let findT; $('#find').addEventListener('input', () => { clearTimeout(findT); findT = setTimeout(renderDoc, 150); });
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+
+$('#fileIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  $('#docName').innerHTML = esc(f.name) + '<small>Lendo o arquivo…</small>';
+  $('#doc').innerHTML = '<div id="loading">Extraindo o texto… <span id="lp"></span></div>';
+  try {
+    const { pages, virt } = await fileToPages(f, (p, n) => { const s = $('#lp'); if (s) s.textContent = 'página ' + p + ' de ' + n; });
+    const u = E.classify(E.segment(pages));
+    if (u.filter(x => x.k !== 'pre').length < 3) throw new Error('Pouco texto reconhecido. Se for um PDF digitalizado (imagem), ele precisa de OCR antes.');
+    setMinuta({ nome: f.name, sub: u.length + ' cláusulas e itens' + (virt ? '' : ' · ' + pages.length + ' páginas'), u, virt });
+  } catch (err) { $('#doc').innerHTML = '<div class="empty"><h2>Não consegui ler o arquivo</h2><p>' + esc(err.message || err) + '</p></div>'; $('#docName').textContent = f.name; }
+});
+$('#pasteBtn').addEventListener('click', () => $('#pasteDlg').showModal());
+$('#pasteOk').addEventListener('click', () => {
+  const t = $('#pasteTx').value.trim(); if (!t) return;
+  const u = E.classify(E.segment([t.split(/\r?\n/)]));
+  setMinuta({ nome: $('#pasteName').value || 'Minuta colada', sub: u.length + ' cláusulas e itens', u, virt: true }); $('#pasteDlg').close();
+  const first = u.findIndex(x => x.k !== 'pre'); if (first >= 0) selectUnit(first);
+});
+
+// ---------- base de precedentes ----------
+function renderPrecList() {
+  const rows = DOCS.map(d => '<tr><td><b>' + esc(d.op) + '</b><br><span class="note">' + esc(d.nome) + (d.base ? ' · altera ' + esc((docById(d.base) || {}).op || '') : '') + '</span></td><td>' + esc(d.tipo || '') + '</td><td class="r">' + (d.paginas || '—') + ' p.</td><td class="r">' + d.u.length + '</td><td>' +
+    (!d.base ? '<button class="lnk" type="button" data-asmin="' + esc(d.id) + '">Abrir como minuta</button>' : '') + '</td></tr>').join('');
+  $('#precList').innerHTML = '<table class="stack"><thead><tr><th>Operação</th><th>Tipo</th><th>Páginas</th><th>Cláusulas</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+$('#precBtn').addEventListener('click', () => { renderPrecList(); $('#precDlg').showModal(); });
+$('#precList').addEventListener('click', e => {
+  const asmin = e.target.dataset.asmin;
+  if (asmin) { const d = docById(asmin); $('#precDlg').close(); setMinuta({ nome: d.op + ' (precedente aberto como minuta)', sub: d.nome + ' · fica fora da comparação', u: d.u.map(x => Object.assign({}, x)), srcId: d.id, demo: true }); }
+});
+// ---------- início ----------
+(async function init() {
+  try {
+    const res = await fetch('precedentes.json');
+    const total = 2100000; let got = 0; const rd = res.body && res.body.getReader ? res.body.getReader() : null; let txt = '';
+    if (rd) { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; txt += dec.decode(value, { stream: true }); const s = $('#lp'); if (s) s.textContent = Math.min(99, Math.round(100 * got / total)) + '%'; } txt += dec.decode(); }
+    else txt = await res.text();
+    DOCS = JSON.parse(txt); DOCS.forEach(d => BASE_IDS.add(d.id));
+  } catch (e) { $('#doc').innerHTML = '<div class="empty"><h2>Falha ao carregar os precedentes</h2><p>Recarregue a página.</p></div>'; return; }
+  rebuildIndex();
+  E.THEMES.concat([E.THEME_BY_ID.outros]).forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.l; $('#themeFilter').appendChild(o); });
+  let saved = null; try { saved = JSON.parse(localStorage.getItem('cc_minuta') || 'null'); } catch (e) {}
+  if (saved && saved.u) setMinuta(saved, true);
+  else {
+    const d = docById('br262');
+    setMinuta({ nome: 'Exemplo: BR 262 MG aberta como minuta', sub: 'Abra a sua minuta no botão acima. Enquanto isso, esta escritura fica fora da comparação.', u: d.u.map(x => Object.assign({}, x)), srcId: d.id, demo: true });
+    const i = MIN.u.findIndex(u => u.k === 'i' && /inadimplemento de qualquer obrigação financeira/i.test(u.x));
+    if (i >= 0) selectUnit(i, !window.matchMedia('(max-width:900px)').matches, true);
+  }
+})();
+}
+</script>
+</body>
+</html>
