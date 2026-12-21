@@ -49,12 +49,12 @@ function renderDoc() {
     const cls = 'u' + (u.k === 'i' ? ' it' : '') + (u.k === 'anexo' ? ' an' : '') + (u.k === 'pre' ? ' pre' : '') + (SEL && SEL.i === i ? ' sel' : '');
     const num = u.k === 'i' ? '(' + u.it + ')' : u.k === 'anexo' ? u.a : u.k === 'pre' ? 'Preâmb.' : (u.n || 'Trecho');
     const tx = u.k === 'anexo' ? '<span class="tt">' + esc(u.h || u.t) + '</span> ' + esc(u.x.slice(0, 400)) + (u.x.length > 400 ? '…' : '') : esc(u.x);
-    html += '<div class="' + cls + '" data-i="' + i + '" tabindex="0" role="button"><div class="n">' + esc(num) + '</div><div class="tx">' + tx + '<span class="chip">' + esc(TH(u.th)) + '</span></div></div>';
+    html += '<div class="' + cls + '" data-i="' + i + '" tabindex="0" role="button"><div class="n">' + esc(num) + '</div><div class="tx">' + tx + '<span class="chip">' + esc(u.free ? 'Sem tema' : TH(u.th)) + '</span></div></div>';
   });
   $('#doc').innerHTML = html || '<p class="empty">Nenhuma cláusula com esse filtro.</p>';
 }
 function selectUnit(i, scroll, auto) {
-  const u = MIN.u[i]; SEL = { i, u, x: bodyWithKids(MIN.u, i, 8), t: u.t, label: minLabel(u) }; CUR_THEME = u.th;
+  const u = MIN.u[i]; SEL = { i, u, x: bodyWithKids(MIN.u, i, 8), t: u.t, label: minLabel(u) }; CUR_THEME = u.free ? '' : u.th;
   document.querySelectorAll('.u.sel').forEach(e => e.classList.remove('sel'));
   const el = document.querySelector('.u[data-i="' + i + '"]'); if (el) { el.classList.add('sel'); if (scroll) el.scrollIntoView({ block: 'center' }); }
   renderRight();
@@ -75,13 +75,13 @@ function findMatches() {
     const s = scores[k]; if (!s) continue;
     const { di, ui } = PU[k], d = DOCS[di];
     if (MIN.srcId && d.id === MIN.srcId) continue;
-    const u = d.u[ui], inT = u.th === th || (u.ts || []).includes(th);
+    const u = d.u[ui], inT = !th || u.th === th || (u.ts || []).includes(th);
     const adj = s * (inT ? 1 : 0.3) * (u.a ? 0.6 : 1);
     const key = d.op; if (HIDE.has(key)) continue; if (!byOp.has(key)) byOp.set(key, []);
     byOp.get(key).push({ k, di, ui, s: adj, inT });
   }
   const ops = [];
-  byOp.forEach((arr, op) => { arr.sort((a, b) => b.s - a.s); arr.length = Math.min(arr.length, 6); arr.forEach(m => { if (m.inT && IDX.coverage(q, m.k) < 0.45) m.inT = false; }); ops.push({ op, arr, best: arr[0].s }); });
+  byOp.forEach((arr, op) => { arr.sort((a, b) => b.s - a.s); arr.length = Math.min(arr.length, 6); arr.forEach(m => { if (m.inT && IDX.coverage(q, m.k) < (th ? 0.45 : 0.2)) m.inT = false; }); ops.push({ op, arr, best: arr[0].s }); });
   // operações sem nenhuma correspondência também aparecem
   const seen = new Set(ops.map(o => o.op));
   DOCS.forEach(d => { if (!d.base && !seen.has(d.op) && !HIDE.has(d.op) && !(MIN.srcId && d.id === MIN.srcId)) { seen.add(d.op); ops.push({ op: d.op, arr: [], best: 0 }); } });
@@ -122,7 +122,7 @@ let LAST = null; const ORIG = new Set(), EXPAND = new Set(), NEAR = new Set();
 function renderRight() {
   if (!SEL) return;
   const { ops, q } = findMatches(); LAST = { ops, q };
-  const themeOpts = E.THEMES.concat([E.THEME_BY_ID.outros]).map(t => '<option value="' + t.id + '"' + (t.id === CUR_THEME ? ' selected' : '') + '>' + esc(t.l) + '</option>').join('');
+  const themeOpts = '<option value=""' + (!CUR_THEME ? ' selected' : '') + '>Sem tema (base inteira)</option>' + E.THEMES.concat([E.THEME_BY_ID.outros]).map(t => '<option value="' + t.id + '"' + (t.id === CUR_THEME ? ' selected' : '') + '>' + esc(t.l) + '</option>').join('');
   let h = '<div class="q"><div class="lab">Comparando: ' + esc(SEL.label) + '</div>' +
     '<div class="meta"><label class="note" for="selTheme">Tema</label><select id="selTheme">' + themeOpts + '</select>' + '</div>' +
     '</div>';
@@ -167,7 +167,7 @@ $('#floatSel').addEventListener('click', () => {
   const sc = E.classify([{ i: 0, k: 'c', n: '', it: '', t: '', x: t, h: '' }])[0];
   const el = window.getSelection().anchorNode && window.getSelection().anchorNode.parentElement && window.getSelection().anchorNode.parentElement.closest('.u');
   const base = el ? MIN.u[+el.dataset.i] : null;
-  SEL = { i: -1, u: null, x: t, t: '', label: 'Trecho selecionado' + (base ? ' (' + minLabel(base) + ')' : '') }; CUR_THEME = sc.th !== 'outros' ? sc.th : (base ? base.th : 'outros');
+  SEL = { i: -1, u: null, x: t, t: '', label: 'Trecho selecionado' + (base ? ' (' + minLabel(base) + ')' : '') }; CUR_THEME = ''; // trecho selecionado: sem tema, compara com a base inteira
   renderRight();
 });
 $('#rp').addEventListener('change', e => {
@@ -207,7 +207,7 @@ $('#fileIn').addEventListener('change', async e => {
 // em vez de ser tratado como preâmbulo. Sem numeração nenhuma, cada parágrafo separado por linha em branco é um trecho.
 function pastedUnits(t) {
   let seg = E.segment([t.split(/\r?\n/)]);
-  const trecho = x => ({ i: 0, k: 'c', n: '', it: '', t: '', x: x.replace(/\s+/g, ' ').trim(), h: '', p: 1, q: 1 });
+  const trecho = x => ({ i: 0, k: 'c', n: '', it: '', t: '', x: x.replace(/\s+/g, ' ').trim(), h: '', p: 1, q: 1, free: true });
   if (!seg.some(x => x.k !== 'pre')) seg = t.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean).map(trecho);
   else seg = seg.map(x => x.k === 'pre' ? trecho(x.x) : x).filter(x => x.x);
   const idx = new Map(); seg.forEach((x, k) => { idx.set(x.i, k); });
