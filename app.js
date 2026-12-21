@@ -214,11 +214,15 @@ function pastedUnits(t) {
   seg.forEach((x, k) => { if (x.par != null) x.par = idx.get(x.par); x.i = k; });
   return E.classify(seg);
 }
-$('#pasteBtn').addEventListener('click', () => $('#pasteDlg').showModal());
+$('#pasteBtn').addEventListener('click', () => { $('#pasteErr').hidden = true; $('#pasteDlg').showModal(); $('#pasteTx').focus(); });
+$('#pasteTx').addEventListener('input', () => { $('#pasteErr').hidden = true; });
 $('#pasteOk').addEventListener('click', () => {
-  const t = $('#pasteTx').value.trim(); if (!t) return;
+  let t = $('#pasteTx').value.trim(), nm = $('#pasteName').value.trim();
+  // Se o texto foi colado no campo do nome por engano, usa-o como texto.
+  if (!t && nm.length > 40) { t = nm; nm = ''; }
+  if (!t) { $('#pasteErr').hidden = false; $('#pasteTx').focus(); return; }
   const u = pastedUnits(t);
-  setMinuta({ nome: $('#pasteName').value || 'Minuta colada', sub: u.length + ' cláusulas e itens', u, virt: true }); $('#pasteDlg').close(); $('#pasteTx').value = '';
+  setMinuta({ nome: nm || 'Minuta colada', sub: u.length + ' cláusulas e itens', u, virt: true }); $('#pasteDlg').close(); $('#pasteTx').value = ''; $('#pasteName').value = '';
   const num = u.findIndex(x => x.n), first = num >= 0 ? num : u.findIndex(x => x.k !== 'pre'); if (first >= 0) selectUnit(first);
 });
 
@@ -230,7 +234,7 @@ function showDemo() {
 }
 
 $('#wipeBtn').addEventListener('click', () => {
-  $('#pasteTx').value = ''; document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  $('#pasteTx').value = ''; $('#pasteName').value = ''; document.querySelectorAll('dialog[open]').forEach(d => d.close());
   if (DOCS.length) showDemo();
   flash('Minuta apagada desta página.');
 });

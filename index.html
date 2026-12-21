@@ -108,6 +108,9 @@ dialog::backdrop{background:rgb(10 10 20/.45)}
 .form{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .form label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .form .full{grid-column:1/-1}
+.pl{display:block;font-weight:600;font-size:14px;margin:4px 0 6px}
+.perr{color:var(--del);font-size:13.5px;margin:6px 0 0}
+.pn{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:12px 0 14px}.pn input{flex:1;min-width:200px;min-height:34px;border:1px solid var(--line);border-radius:6px;padding:4px 10px;background:var(--paper);font-size:13.5px}
 textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--paper);font-size:14px}
 .status{font-size:13px;color:var(--mute);min-height:20px}
 .prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:8px 0}
@@ -150,8 +153,10 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
 <dialog id="pasteDlg"><div class="dlg">
   <h2>Colar texto da minuta</h2>
   <p class="note">Cole a minuta inteira, algumas cláusulas ou só um trecho. Se o texto tiver numeração (ex.: 6.1.2, (a), (i)) no início dos parágrafos, cada item é comparado separadamente. O texto colado também não sai deste computador.</p>
-  <label class="form full"><span class="note">Nome</span><input type="text" id="pasteName" value="Minuta colada"></label>
-  <p><textarea id="pasteTx" autocomplete="off" placeholder="6.1. Constituem Eventos de Inadimplemento…"></textarea></p>
+  <label for="pasteTx" class="pl">Cole o texto aqui</label>
+  <textarea id="pasteTx" autocomplete="off" placeholder="Ex.: 6.1. Constituem Eventos de Inadimplemento…"></textarea>
+  <p class="perr" id="pasteErr" role="alert" hidden>Cole o texto na caixa acima antes de clicar em “Usar este texto”.</p>
+  <label class="pn"><span class="note">Nome para identificar (opcional)</span><input type="text" id="pasteName" placeholder="Minuta colada" autocomplete="off"></label>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Cancelar</button><button class="btn pri" type="button" id="pasteOk">Usar este texto</button></div>
 </div></dialog>
 
