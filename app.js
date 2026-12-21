@@ -7,8 +7,8 @@ const CDN = { pdf: 'lib/pdf.min.js', pdfw: 'lib/pdf.worker.min.js', zip: 'lib/js
 let DOCS = [], BASE_IDS = new Set(), PU = [], IDX = null, MIN = null, SEL = null, CUR_THEME = null, SHOW_DIFF = false, PER_OP = 1;
 const opts = (() => { try { return JSON.parse(localStorage.getItem('cc_opts') || '{}'); } catch (e) { return {}; } })();
 SHOW_DIFF = !!opts.diff; PER_OP = opts.per || 1; const HIDE = new Set(opts.hide || []);
-// Só preferências de exibição vão para o armazenamento local; nomes de precedentes sigilosos ficam de fora.
-const saveOpts = () => { try { localStorage.setItem('cc_opts', JSON.stringify({ diff: SHOW_DIFF, per: PER_OP, hide: [...HIDE].filter(o => DOCS.some(d => !d.tmp && d.op === o)) })); } catch (e) {} };
+// Só preferências de exibição vão para o armazenamento local, nunca o conteúdo da minuta.
+const saveOpts = () => { try { localStorage.setItem('cc_opts', JSON.stringify({ diff: SHOW_DIFF, per: PER_OP, hide: [...HIDE] })); } catch (e) {} };
 
 // ---------- scripts sob demanda ----------
 const loaded = {};
@@ -134,7 +134,7 @@ function renderRight() {
   ops.forEach((o, oi) => {
     const d0 = DOCS.find(d => d.op === o.op && !d.base);
     const ads = DOCS.filter(d => d.base && docById(d.base) && docById(d.base).op === o.op);
-    h += '<article class="card"><div class="hd"><span class="op">' + esc(o.op) + (d0 && d0.tmp ? '<span class="sig">sigiloso</span>' : '') + '</span>' + (d0 && d0.data ? '<span class="note">Emissão ' + esc(d0.data) + '</span>' : '') +
+    h += '<article class="card"><div class="hd"><span class="op">' + esc(o.op) + '</span>' + (d0 && d0.data ? '<span class="note">Emissão ' + esc(d0.data) + '</span>' : '') +
       '<span class="dn">' + esc(d0 ? d0.nome : '') + (ads.length ? ' · com ' + esc(ads.map(a => a.nome.split(' — ')[0]).join(', ')) : '') + (d0 && d0.arquivo ? ' · arquivo “' + esc(d0.arquivo) + '”' : '') + '</span></div>';
     const good = o.arr.filter(m => m.inT);
     if (!good.length) {
@@ -218,43 +218,20 @@ function showDemo() {
   if (i >= 0) selectUnit(i, !window.matchMedia('(max-width:900px)').matches, true);
 }
 
-// ---------- precedentes sigilosos (só na memória desta aba) ----------
-let SEC_N = 0;
-$('#secIn').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return; e.target.value = '';
-  if (!DOCS.length) { flash('Aguarde a base de precedentes terminar de carregar.'); return; }
-  flash('Lendo ' + f.name + '…');
-  try {
-    const { pages, virt } = await fileToPages(f);
-    const u = E.classify(E.segment(pages));
-    if (u.filter(x => x.k !== 'pre').length < 3) throw new Error('pouco texto reconhecido. Se for um PDF digitalizado (imagem), ele precisa de OCR antes.');
-    const base = f.name.replace(/\.[^.]+$/, '');
-    let op = base, n = 1; while (DOCS.some(d => d.op === op)) op = base + ' (' + (++n) + ')';
-    DOCS.push({ id: 'sig' + (++SEC_N), op, nome: f.name, tipo: 'Sigiloso, só nesta aba', paginas: virt ? null : pages.length, u, tmp: true });
-    rebuildIndex(); if (SEL) renderRight();
-    flash(op + ' incluído na comparação. Fica só nesta aba e some ao fechá-la.');
-  } catch (err) { flash('Não consegui ler ' + f.name + ': ' + (err.message || err)); }
-});
-function removeSecret(id) {
-  DOCS = DOCS.filter(d => d.id !== id); rebuildIndex();
-  if (MIN && MIN.srcId === id) showDemo(); else if (SEL) renderRight();
-}
 $('#wipeBtn').addEventListener('click', () => {
-  DOCS = DOCS.filter(d => !d.tmp); rebuildIndex();
   $('#pasteTx').value = ''; document.querySelectorAll('dialog[open]').forEach(d => d.close());
   if (DOCS.length) showDemo();
-  flash('Minuta e precedentes sigilosos apagados desta página.');
+  flash('Minuta apagada desta página.');
 });
 
 // ---------- base de precedentes ----------
 function renderPrecList() {
-  const rows = DOCS.map(d => '<tr><td><b>' + esc(d.op) + '</b>' + (d.tmp ? '<span class="sig">sigiloso</span>' : '') + '<br><span class="note">' + esc(d.nome) + (d.base ? ' · altera ' + esc((docById(d.base) || {}).op || '') : '') + '</span></td><td>' + esc(d.tipo || '') + '</td><td class="r">' + (d.paginas || '—') + ' p.</td><td class="r">' + d.u.length + '</td><td>' +
-    (!d.base ? '<button class="lnk" type="button" data-asmin="' + esc(d.id) + '">Abrir como minuta</button>' : '') + (d.tmp ? '<br><button class="lnk" type="button" data-rmsec="' + esc(d.id) + '">Remover</button>' : '') + '</td></tr>').join('');
+  const rows = DOCS.map(d => '<tr><td><b>' + esc(d.op) + '</b>' + '<br><span class="note">' + esc(d.nome) + (d.base ? ' · altera ' + esc((docById(d.base) || {}).op || '') : '') + '</span></td><td>' + esc(d.tipo || '') + '</td><td class="r">' + (d.paginas || '—') + ' p.</td><td class="r">' + d.u.length + '</td><td>' +
+    (!d.base ? '<button class="lnk" type="button" data-asmin="' + esc(d.id) + '">Abrir como minuta</button>' : '') + '</td></tr>').join('');
   $('#precList').innerHTML = '<table class="stack"><thead><tr><th>Operação</th><th>Tipo</th><th>Páginas</th><th>Cláusulas</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
 }
 $('#precBtn').addEventListener('click', () => { renderPrecList(); $('#precDlg').showModal(); });
 $('#precList').addEventListener('click', e => {
-  if (e.target.dataset.rmsec) { removeSecret(e.target.dataset.rmsec); renderPrecList(); return; }
   const asmin = e.target.dataset.asmin;
   if (asmin) { const d = docById(asmin); $('#precDlg').close(); setMinuta({ nome: d.op + ' (precedente aberto como minuta)', sub: d.nome + ' · fica fora da comparação', u: d.u.map(x => Object.assign({}, x)), srcId: d.id, demo: true }); }
 });

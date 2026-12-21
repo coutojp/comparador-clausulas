@@ -116,7 +116,6 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
 #loading{padding:40px 22px;color:var(--mute)}
 .sigilo{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px max(2vw,14px);background:var(--accsoft);border-bottom:1px solid var(--line);font-size:13px;color:var(--ink)}
 .sigilo b{font-weight:600}.sigilo .lnk{font-size:13px}
-.sig{display:inline-block;font:600 11px/1.6 Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--acc);border:1px solid currentColor;border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:middle}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr);height:auto}.pane{overflow:visible}#left{border-right:0;border-bottom:1px solid var(--line);max-height:70vh;overflow:auto}.bar{position:static}.form{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){header h1{font-size:21px}.u{grid-template-columns:44px minmax(0,1fr)}.sec{padding-left:50px}.doc,.rp{padding-inline:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -129,12 +128,10 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
     <label class="btn pri" for="fileIn">Abrir minuta (PDF ou DOCX)</label>
     <input type="file" id="fileIn" accept=".pdf,.docx,.txt" hidden>
     <button class="btn" id="pasteBtn" type="button">Colar texto</button>
-    <label class="btn" for="secIn" title="Inclui um documento não público na comparação, só nesta aba">Precedente sigiloso</label>
-    <input type="file" id="secIn" accept=".pdf,.docx,.txt" hidden>
     <button class="btn" id="precBtn" type="button">Precedentes</button>
   </div>
 </header>
-<div class="sigilo" role="note"><span><b>Seus arquivos não saem deste computador.</b> A minuta e os precedentes sigilosos são lidos aqui no navegador, não são enviados a nenhum servidor e não ficam gravados. Ao fechar a aba, o conteúdo some.</span><button class="lnk" type="button" id="wipeBtn">Apagar agora</button></div>
+<div class="sigilo" role="note"><span><b>Sua minuta não sai deste computador.</b> A minuta é lida aqui no navegador, não é enviada a nenhum servidor e não fica gravada. Ao fechar a aba, o conteúdo some.</span><button class="lnk" type="button" id="wipeBtn">Apagar agora</button></div>
 <main>
   <section class="pane" id="left" aria-label="Minuta">
     <div class="bar">
@@ -161,7 +158,7 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
 <dialog id="precDlg"><div class="dlg">
   <h2>Base de precedentes</h2>
   <div id="precList"></div>
-  <p class="note">A base fixa contém apenas escrituras públicas. Os precedentes sigilosos que você incluir ficam só nesta aba: não são enviados, não são gravados e somem ao fechar a página ou clicar em “Apagar agora”.</p>
+  <p class="note">A base é fixa e contém apenas escrituras públicas. Sua minuta fica só nesta aba: não é enviada, não é gravada e some ao fechar a página ou clicar em “Apagar agora”.</p>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Fechar</button></div>
 </div></dialog>
 
