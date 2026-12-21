@@ -47,7 +47,7 @@ function renderDoc() {
     if (h && h !== lastH && u.k !== 'anexo') html += '<div class="sec">' + esc(h) + '</div>';
     lastH = h;
     const cls = 'u' + (u.k === 'i' ? ' it' : '') + (u.k === 'anexo' ? ' an' : '') + (u.k === 'pre' ? ' pre' : '') + (SEL && SEL.i === i ? ' sel' : '');
-    const num = u.k === 'i' ? '(' + u.it + ')' : u.k === 'anexo' ? u.a : u.k === 'pre' ? 'Preâmb.' : u.n;
+    const num = u.k === 'i' ? '(' + u.it + ')' : u.k === 'anexo' ? u.a : u.k === 'pre' ? 'Preâmb.' : (u.n || 'Trecho');
     const tx = u.k === 'anexo' ? '<span class="tt">' + esc(u.h || u.t) + '</span> ' + esc(u.x.slice(0, 400)) + (u.x.length > 400 ? '…' : '') : esc(u.x);
     html += '<div class="' + cls + '" data-i="' + i + '" tabindex="0" role="button"><div class="n">' + esc(num) + '</div><div class="tx">' + tx + '<span class="chip">' + esc(TH(u.th)) + '</span></div></div>';
   });
@@ -64,7 +64,7 @@ function isDesc(arr, j, i) { let g = 0, p = arr[j].par; while (p != null && g++ 
 function kids(arr, i, max) { const out = []; for (let j = i + 1; j < arr.length && out.length < (max || 12); j++) { if (!isDesc(arr, j, i)) break; out.push(arr[j]); } return out; }
 const titleOnly = u => u.k === 'c' && u.x.length < 110 && !/[.;]$/.test(u.x);
 function bodyWithKids(arr, i, max) { const u = arr[i]; if (!titleOnly(u) && !(u.k === 'c' && /:$/.test(u.x))) return u.x; const ks = kids(arr, i, max); return u.x + (ks.length ? '\n' + ks.map(k => (k.k === 'i' ? '(' + k.it + ') ' : k.n + ' ') + k.x).join('\n') : ''); }
-function minLabel(u) { return u.k === 'pre' ? 'Preâmbulo' : u.k === 'anexo' ? u.a : 'Cláusula ' + u.n + (u.it ? ' (' + u.it + ')' : ''); }
+function minLabel(u) { return u.k === 'pre' ? 'Preâmbulo' : u.k === 'anexo' ? u.a : !u.n ? 'Texto colado' : 'Cláusula ' + u.n + (u.it ? ' (' + u.it + ')' : ''); }
 
 // ---------- correspondências ----------
 function findMatches() {
@@ -203,12 +203,23 @@ $('#fileIn').addEventListener('change', async e => {
     setMinuta({ nome: f.name, sub: u.length + ' cláusulas e itens' + (virt ? '' : ' · ' + pages.length + ' páginas'), u, virt });
   } catch (err) { $('#doc').innerHTML = '<div class="empty"><h2>Não consegui ler o arquivo</h2><p>' + esc(err.message || err) + '</p></div>'; $('#docName').textContent = f.name; }
 });
+// Texto colado: o que vier sem numeração (ex.: um trecho copiado do meio de uma cláusula) vira trecho comparável,
+// em vez de ser tratado como preâmbulo. Sem numeração nenhuma, cada parágrafo separado por linha em branco é um trecho.
+function pastedUnits(t) {
+  let seg = E.segment([t.split(/\r?\n/)]);
+  const trecho = x => ({ i: 0, k: 'c', n: '', it: '', t: '', x: x.replace(/\s+/g, ' ').trim(), h: '', p: 1, q: 1 });
+  if (!seg.some(x => x.k !== 'pre')) seg = t.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean).map(trecho);
+  else seg = seg.map(x => x.k === 'pre' ? trecho(x.x) : x).filter(x => x.x);
+  const idx = new Map(); seg.forEach((x, k) => { idx.set(x.i, k); });
+  seg.forEach((x, k) => { if (x.par != null) x.par = idx.get(x.par); x.i = k; });
+  return E.classify(seg);
+}
 $('#pasteBtn').addEventListener('click', () => $('#pasteDlg').showModal());
 $('#pasteOk').addEventListener('click', () => {
   const t = $('#pasteTx').value.trim(); if (!t) return;
-  const u = E.classify(E.segment([t.split(/\r?\n/)]));
-  setMinuta({ nome: $('#pasteName').value || 'Minuta colada', sub: u.length + ' cláusulas e itens', u, virt: true }); $('#pasteDlg').close();
-  const first = u.findIndex(x => x.k !== 'pre'); if (first >= 0) selectUnit(first);
+  const u = pastedUnits(t);
+  setMinuta({ nome: $('#pasteName').value || 'Minuta colada', sub: u.length + ' cláusulas e itens', u, virt: true }); $('#pasteDlg').close(); $('#pasteTx').value = '';
+  const num = u.findIndex(x => x.n), first = num >= 0 ? num : u.findIndex(x => x.k !== 'pre'); if (first >= 0) selectUnit(first);
 });
 
 function showDemo() {

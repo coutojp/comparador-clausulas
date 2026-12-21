@@ -149,7 +149,7 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
 
 <dialog id="pasteDlg"><div class="dlg">
   <h2>Colar texto da minuta</h2>
-  <p class="note">Cole a minuta inteira ou só algumas cláusulas. Mantenha a numeração (ex.: 6.1.2, (a), (i)) no início de cada parágrafo.</p>
+  <p class="note">Cole a minuta inteira, algumas cláusulas ou só um trecho. Se o texto tiver numeração (ex.: 6.1.2, (a), (i)) no início dos parágrafos, cada item é comparado separadamente. O texto colado também não sai deste computador.</p>
   <label class="form full"><span class="note">Nome</span><input type="text" id="pasteName" value="Minuta colada"></label>
   <p><textarea id="pasteTx" autocomplete="off" placeholder="6.1. Constituem Eventos de Inadimplemento…"></textarea></p>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Cancelar</button><button class="btn pri" type="button" id="pasteOk">Usar este texto</button></div>
