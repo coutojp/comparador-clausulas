@@ -163,7 +163,7 @@ function renderRight() {
   const allOps = [...new Set(DOCS.filter(d => !(MIN.srcId && d.id === MIN.srcId)).map(d => d.op))];
   h += '<div class="opts pick"><span>Comparar com:</span>' + allOps.map(o => '<label class="opchk"><input type="checkbox" data-op="' + esc(o) + '"' + (HIDE.has(o) ? '' : ' checked') + '>' + esc(o) + '</label>').join('') + '</div>';
   h += '<div class="opts"><label><input type="checkbox" id="optDiff"' + (SHOW_DIFF ? ' checked' : '') + '>Destacar diferenças em relação à minuta</label>' +
-    '<label>Mostrar por escritura <select id="optPer"><option value="1"' + (PER_OP == 1 ? ' selected' : '') + '>só a mais parecida</option><option value="3"' + (PER_OP == 3 ? ' selected' : '') + '>as 3 mais parecidas</option></select></label>' +
+    '<label>Por operação <select id="optPer"><option value="1"' + (PER_OP == 1 ? ' selected' : '') + '>melhor correspondência</option><option value="3"' + (PER_OP == 3 ? ' selected' : '') + '>3 melhores</option></select></label>' +
     (SHOW_DIFF ? '<span class="legend"><ins>só no precedente</ins> · <del>só na minuta</del></span>' : '') + '</div>';
   ops.forEach((o, oi) => {
     const d0 = DOCS.find(d => d.op === o.op);
@@ -291,7 +291,7 @@ $('#precList').addEventListener('click', e => {
 // ---------- início ----------
 (async function init() {
   try {
-    const res = await fetch('precedentes.json?v=202612222100');
+    const res = await fetch('precedentes.json?v=202612222200');
     const total = 2100000; let got = 0; const rd = res.body && res.body.getReader ? res.body.getReader() : null; let txt = '';
     if (rd) { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; txt += dec.decode(value, { stream: true }); const s = $('#lp'); if (s) s.textContent = Math.min(99, Math.round(100 * got / total)) + '%'; } txt += dec.decode(); }
     else txt = await res.text();
