@@ -118,7 +118,7 @@ function findMatches() {
     const u = d.u[ui], inT = !th || u.th === th || (u.ts || []).includes(th), c = IDX.compare(q, k);
     const s = (0.4 * c.cov + 0.6 * c.dice) * (inT ? 1 : 0.95) * (u.a ? 0.85 : 1) * (titleOnly(u) === qHead ? 1 : 0.9);
     if (!byOp.has(key)) byOp.set(key, []);
-    byOp.get(key).push({ k, di, ui, s, inT, cov: c.cov, eq: isEquiv(c, short) });
+    byOp.get(key).push({ k, di, ui, s, cov: c.cov, eq: isEquiv(c, short) });
   }
   const ops = [];
   byOp.forEach((all, op) => {
@@ -150,9 +150,7 @@ function matchHTML(m) {
   const ov = Math.round(m.cov * 100);
   const pg = pgs(u) + (showOrig ? ' da escritura original' : ad ? ' do ' + ad.nome : '');
   const text = unitText(d, u);
-  const chips = [u.th].concat(u.ts || []).map((t, i) => '<span class="chip' + (i ? ' g' : '') + '">' + esc(TH(t)) + '</span>').join('');
-  return '<div class="m"><div class="ref"><b>' + esc(E.label(u)) + '</b><span>' + esc(pg) + '</span>' + chips +
-    (m.inT ? '' : '<span class="chip g">tema diferente</span>') +
+  return '<div class="m"><div class="ref"><b>' + esc(E.label(u)) + '</b><span>' + esc(pg) + '</span>' +
     '<span class="meter" title="Quanto dos termos da cláusula da minuta aparece neste precedente"><i><b style="width:' + ov + '%"></b></i>' + ov + '%</span>' +
     '<button class="lnk" type="button" data-copy="' + m.k + '">Copiar</button></div>' + amNote + ctx +
     '<div class="tx">' + renderMatchText(text) + '</div></div>';
@@ -161,10 +159,7 @@ const ORIG = new Set(), EXPAND = new Set(), NEAR = new Set();
 function renderRight() {
   if (!SEL) return;
   const { ops } = findMatches();
-  const themeOpts = '<option value=""' + (!CUR_THEME ? ' selected' : '') + '>Sem tema (base inteira)</option>' + E.THEMES.concat([E.THEME_BY_ID.outros]).map(t => '<option value="' + t.id + '"' + (t.id === CUR_THEME ? ' selected' : '') + '>' + esc(t.l) + '</option>').join('');
-  let h = '<div class="q"><div class="lab">Comparando: ' + esc(SEL.label) + '</div>' +
-    '<div class="meta"><label class="note" for="selTheme">Tema</label><select id="selTheme">' + themeOpts + '</select>' + '</div>' +
-    '</div>';
+  let h = '<div class="q"><div class="lab">Comparando: ' + esc(SEL.label) + '</div></div>';
   const allOps = [...new Set(DOCS.filter(d => !(MIN.srcId && d.id === MIN.srcId)).map(d => d.op))];
   h += '<div class="opts pick"><span>Comparar com:</span>' + allOps.map(o => '<label class="opchk"><input type="checkbox" data-op="' + esc(o) + '"' + (HIDE.has(o) ? '' : ' checked') + '>' + esc(o) + '</label>').join('') + '</div>';
   h += '<div class="opts"><label><input type="checkbox" id="optDiff"' + (SHOW_DIFF ? ' checked' : '') + '>Destacar diferenças em relação à minuta</label>' +
@@ -210,7 +205,6 @@ $('#floatSel').addEventListener('click', () => {
   renderRight();
 });
 $('#rp').addEventListener('change', e => {
-  if (e.target.id === 'selTheme') { CUR_THEME = e.target.value; renderRight(); }
   if (e.target.id === 'optDiff') { SHOW_DIFF = e.target.checked; saveOpts(); renderRight(); }
   if (e.target.dataset.op != null) { const o = e.target.dataset.op; e.target.checked ? HIDE.delete(o) : HIDE.add(o); saveOpts(); renderRight(); return; }
   if (e.target.id === 'optPer') { PER_OP = +e.target.value; saveOpts(); renderRight(); }
@@ -297,7 +291,7 @@ $('#precList').addEventListener('click', e => {
 // ---------- início ----------
 (async function init() {
   try {
-    const res = await fetch('precedentes.json?v=202612221900');
+    const res = await fetch('precedentes.json?v=202612222000');
     const total = 2100000; let got = 0; const rd = res.body && res.body.getReader ? res.body.getReader() : null; let txt = '';
     if (rd) { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; txt += dec.decode(value, { stream: true }); const s = $('#lp'); if (s) s.textContent = Math.min(99, Math.round(100 * got / total)) + '%'; } txt += dec.decode(); }
     else txt = await res.text();
