@@ -230,7 +230,7 @@ $('#pasteOk').addEventListener('click', () => {
 
 function showDemo() {
   const d = docById('br262');
-  setMinuta({ nome: 'Exemplo: BR 262 MG aberta como minuta', sub: 'Abra a sua minuta no botão acima. Enquanto isso, esta escritura fica fora da comparação.', u: d.u.map(x => Object.assign({}, x)), srcId: d.id, demo: true });
+  setMinuta({ nome: 'Exemplo: Way 262 aberta como minuta', sub: 'Abra a sua minuta no botão acima. Enquanto isso, esta escritura fica fora da comparação.', u: d.u.map(x => Object.assign({}, x)), srcId: d.id, demo: true });
   const i = MIN.u.findIndex(u => u.k === 'i' && /inadimplemento de qualquer obrigação financeira/i.test(u.x));
   if (i >= 0) selectUnit(i, !window.matchMedia('(max-width:900px)').matches, true);
 }
@@ -257,7 +257,7 @@ $('#precList').addEventListener('click', e => {
 // ---------- início ----------
 (async function init() {
   try {
-    const res = await fetch('precedentes.json?v=202612221430');
+    const res = await fetch('precedentes.json?v=202612221500');
     const total = 2100000; let got = 0; const rd = res.body && res.body.getReader ? res.body.getReader() : null; let txt = '';
     if (rd) { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; txt += dec.decode(value, { stream: true }); const s = $('#lp'); if (s) s.textContent = Math.min(99, Math.round(100 * got / total)) + '%'; } txt += dec.decode(); }
     else txt = await res.text();
