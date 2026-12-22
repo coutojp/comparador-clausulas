@@ -81,11 +81,19 @@ var Engine = (function () {
     var romanVal = function (s) { var v = { i: 1, v: 5, x: 10, l: 50, c: 100 }, r = 0; for (var i = 0; i < s.length; i++) r += v[s[i]] < (v[s[i + 1]] || 0) ? -v[s[i]] : v[s[i]]; return r; };
     // O "e" de "...; e" encerra o penúltimo item da lista; não é referência a outro item ("itens (a) e").
     // Vale quando a linha seguinte traz o item que continua a sequência: (a) → (b), (i) → (ii).
+    var inner = function (l) { return cur.x.split('(' + l + ')').slice(0, -1).some(function (antes) { return !refWord.test(antes); }); };
+    // Lista corrida no meio do parágrafo ("documentos: (a) ...; (b) ...") cuja quebra de linha caiu logo antes do (b):
+    // o (a) está dentro do texto atual, então o (b) continua o mesmo parágrafo.
+    function inlineList(lab) {
+      var last = cur.k === 'i' ? cur.it.split(')(').pop() : '', prevs = [], v;
+      if (lab.length === 1 && lab > 'a') prevs.push(String.fromCharCode(lab.charCodeAt(0) - 1));
+      if (isRoman(lab) && (v = romanVal(lab)) > 1) prevs.push(['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi', 'xvii', 'xviii', 'xix', 'xx'][v - 2]);
+      return prevs.indexOf(last) < 0 && prevs.some(function (l) { return l && inner(l) && inner(isRoman(l) && l !== 'c' ? 'i' : 'a'); }); // a lista inteira começa aqui dentro
+    }
     function nextInList(lab) {
       if (!/;\s*(e|ou|e\/ou)\s*$/i.test(prev) || !cur || cur.k !== 'i') return false;
       var last = cur.it.split(')(').pop();
       // Se o item atual já traz a sua própria lista no meio do texto ("que (a) ...; e"), o (b) é dela.
-      var inner = function (l) { return cur.x.split('(' + l + ')').slice(0, -1).some(function (antes) { return !refWord.test(antes); }); };
       if (lab === nextLetter(last) && !inner(last)) return true;
       if (lastLetter && lab === nextLetter(lastLetter) && !inner(lastLetter)) return true;
       return isRoman(lab) && isRoman(last) && romanVal(lab) === romanVal(last) + 1 && !inner(last);
@@ -135,7 +143,7 @@ var Engine = (function () {
           countQuotes(cm[1] + cm[5]); prev = t; continue;
         }
         var im = t.match(RX_ITEM);
-        if (im && cur && (endsSentence(prev) || prev === '') && (!refWord.test(prev) || nextInList(im[1]))) {
+        if (im && cur && (endsSentence(prev) || prev === '') && (!refWord.test(prev) || nextInList(im[1])) && !inlineList(im[1])) {
           var base = cur.k === 'i' ? units[cur.par] : cur;
           if (base && base.k !== 'anexo') {
             var lab = im[1];
