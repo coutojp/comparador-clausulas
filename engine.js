@@ -299,7 +299,7 @@ var Engine = (function () {
 
   // ---------- Extração de PDF (pdf.js) em linhas ----------
   async function pdfToPages(pdfjsLib, data, onProgress) {
-    var doc = await pdfjsLib.getDocument({ data: data, isEvalSupported: false }).promise, pages = [];
+    var doc = await pdfjsLib.getDocument({ data: data, isEvalSupported: false, useWasm: false }).promise, pages = [];
     for (var p = 1; p <= doc.numPages; p++) {
       var page = await doc.getPage(p), tc = await page.getTextContent(), rows = [];
       tc.items.forEach(function (it) {
@@ -323,11 +323,17 @@ var Engine = (function () {
   }
 
   // ---------- Extração de DOCX (numeração automática + controle de alterações) ----------
-  async function docxToPages(JSZip, data) {
-    var zip = await JSZip.loadAsync(data), P = new DOMParser();
+  // Em duas etapas: docxParts abre o zip (roda no leitor isolado) e docxToPages interpreta o XML com o leitor nativo do navegador.
+  async function docxParts(JSZip, data) {
+    var zip = await JSZip.loadAsync(data);
+    var get = async function (n) { var f = zip.file(n); return f ? f.async('string') : null; };
+    return { doc: await get('word/document.xml'), num: await get('word/numbering.xml'), sty: await get('word/styles.xml') };
+  }
+  function docxToPages(parts) {
+    if (!parts.doc) throw new Error('O arquivo não parece ser um documento do Word (.docx).');
+    var P = new DOMParser(), xml = function (s) { return s ? P.parseFromString(String(s), 'application/xml') : null; };
     var W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-    var getX = async function (n) { var f = zip.file(n); return f ? P.parseFromString(await f.async('string'), 'application/xml') : null; };
-    var doc = await getX('word/document.xml'), num = await getX('word/numbering.xml'), sty = await getX('word/styles.xml');
+    var doc = xml(parts.doc), num = xml(parts.num), sty = xml(parts.sty);
     var at = function (el, n) { return el ? (el.getAttributeNS(W, n) || el.getAttribute('w:' + n)) : null; };
     var ch = function (el, n) { if (!el) return null; for (var c = el.firstElementChild; c; c = c.nextElementSibling) if (c.localName === n) return c; return null; };
     var abs = {}, nums = {}, styleNum = {}, styleBase = {};
@@ -390,6 +396,6 @@ var Engine = (function () {
 
   function textToPages(s) { return s.split('\f').map(function (pg) { return pg.split(/\r?\n/); }); }
 
-  return { THEMES: THEMES, THEME_BY_ID: THEME_BY_ID, norm: norm, segment: segment, classify: classify, label: label, consolidate: consolidate, tokens: tokens, Index: Index, diff: diff, pdfToPages: pdfToPages, docxToPages: docxToPages, textToPages: textToPages };
+  return { THEMES: THEMES, THEME_BY_ID: THEME_BY_ID, norm: norm, segment: segment, classify: classify, label: label, consolidate: consolidate, tokens: tokens, Index: Index, diff: diff, pdfToPages: pdfToPages, docxParts: docxParts, docxToPages: docxToPages, textToPages: textToPages };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

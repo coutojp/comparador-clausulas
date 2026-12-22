@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<!-- Compartimento isolado dos leitores de PDF e Word. app.js abre esta página num iframe com sandbox="allow-scripts" (sem acesso à página principal).
+     A política abaixo proíbe qualquer conexão, inclusive com este próprio endereço, e o Worker criado aqui herda a proibição.
+     Ao mudar o script, atualize o sha256: o navegador mostra o valor esperado no console. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+bJ8zcZqDeGRHE01NzGkIA0ITeEQmU0YYvV9SIkEcuw=' blob:; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Leitor isolado</title>
+</head>
+<body>
+<script>
+addEventListener('message', e => {
+  if (e.source !== parent || !e.ports[0]) return;
+  const porta = e.ports[0], { codigo, tarefa } = e.data;
+  try {
+    // Worker clássico, não do tipo "module": o Chrome não abre este último a partir de um blob dentro de um sandbox.
+    const w = new Worker(URL.createObjectURL(new Blob(codigo, { type: 'text/javascript' })));
+    porta.onmessage = () => { w.terminate(); porta.close(); }; // leitura terminada ou cancelada
+    w.onmessage = m => porta.postMessage(m.data);
+    w.onerror = m => porta.postMessage({ erro: m.message || 'O leitor isolado falhou.' });
+    w.postMessage(tarefa, [tarefa.buf]);
+  } catch (err) { porta.postMessage({ erro: String(err && err.message || err) }); }
+});
+</script>
+</body>
+</html>
