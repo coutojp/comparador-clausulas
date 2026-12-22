@@ -25,7 +25,7 @@ async function fileToPages(file, onProg) {
 function rebuildIndex() {
   PU = [];
   DOCS.forEach((d, di) => { d.u.forEach((u, ui) => { if (u.k === 'pre') return; PU.push({ di, ui }); }); });
-  IDX = new E.Index(PU.map(p => { const a = DOCS[p.di].u; return { t: a[p.ui].t, x: bodyWithKids(a, p.ui, 8) }; })); // cláusula que só introduz lista entra com os itens
+  IDX = new E.Index(PU.map(p => DOCS[p.di].u[p.ui]));
 }
 const docById = id => DOCS.find(d => d.id === id);
 // Aditamentos já vêm incorporados à escritura: u.ad aponta o aditamento que deu a redação, u.o guarda a redação original.
@@ -92,33 +92,23 @@ function renderDoc() {
   $('#findPrev').disabled = $('#findNext').disabled = !HITS.length;
 }
 function selectUnit(i, scroll, auto) {
-  const u = MIN.u[i]; SEL = { i, u, x: bodyWithKids(MIN.u, i, 8), t: u.t, label: minLabel(u) }; CUR_THEME = u.free ? '' : u.th;
+  const u = MIN.u[i]; SEL = { i, u, x: u.x, t: u.t, label: minLabel(u) }; CUR_THEME = u.free ? '' : u.th;
   document.querySelectorAll('.u.sel').forEach(e => e.classList.remove('sel'));
   const el = document.querySelector('.u[data-i="' + i + '"]'); if (el) { el.classList.add('sel'); if (scroll) el.scrollIntoView({ block: 'center' }); }
   renderRight();
   if (!auto && window.matchMedia('(max-width:900px)').matches) $('#right').scrollIntoView({ behavior: 'smooth' });
 }
-function isDesc(arr, j, i) { let g = 0, p = arr[j].par; while (p != null && g++ < 12) { if (p === i) return true; p = arr[p].par; } return false; }
-function kids(arr, i, max) {
-  const u = arr[i], out = [];
-  for (let j = i + 1; j < arr.length && out.length < (max || 12); j++) {
-    const v = arr[j], ok = u.k === 'i' ? v.k === 'i' && v.par === u.par && v.it.startsWith(u.it + ')(') : isDesc(arr, j, i); // item (a) com subitens (a)(i), (a)(ii)…
-    if (!ok) break; out.push(v);
-  }
-  return out;
-}
 const titleOnly = u => u.k === 'c' && u.x.length < 110 && !/[.;:]$/.test(u.x);
-// Título ou texto que só introduz uma lista (“…depositadas para:”): lido junto com os itens.
-const introOnly = u => titleOnly(u) || ((u.k === 'c' || u.k === 'i') && /:$/.test(u.x));
-function bodyWithKids(arr, i, max) { const u = arr[i]; if (!introOnly(u)) return u.x; const ks = kids(arr, i, max); return u.x + (ks.length ? '\n' + ks.map(k => (k.k === 'i' ? '(' + k.it + ') ' : k.n + ' ') + k.x).join('\n') : ''); }
 function minLabel(u) { return u.k === 'pre' ? 'Preâmbulo' : u.k === 'anexo' ? u.a : !u.n ? 'Texto colado' : 'Cláusula ' + u.n + (u.it ? ' (' + u.it + ')' : ''); }
 
 // ---------- correspondências ----------
-// O texto decide se há equivalente; o tema só ajuda a ordenar (decisão do usuário). Ninguém é descartado por causa do tema.
-const isEquiv = c => c.cov >= 0.35 && (c.cov >= 0.6 || c.dice >= 0.25);
+// Compara-se só o texto da unidade clicada com o de cada unidade dos precedentes, sem subcláusulas nem itens.
+// O texto decide se há equivalente; o tema só ajuda a ordenar (decisões do usuário). Ninguém é descartado por causa do tema.
+// Numa cláusula curta ou título, não basta que uma cláusula longa contenha as mesmas palavras: a semelhança tem de ser nos dois sentidos.
+const isEquiv = (c, short) => c.cov >= 0.35 && (c.dice >= 0.25 || (!short && c.cov >= 0.6));
 function findMatches() {
   const qtext = (SEL.t || '') + ' ' + SEL.x, th = CUR_THEME, qHead = !!(SEL.u && titleOnly(SEL.u));
-  const { scores, q } = IDX.search(qtext);
+  const { scores, q } = IDX.search(qtext), short = !!SEL.u && Object.keys(q).length < 8;
   const byOp = new Map();
   for (let k = 0; k < PU.length; k++) {
     if (!scores[k]) continue;
@@ -128,19 +118,12 @@ function findMatches() {
     const u = d.u[ui], inT = !th || u.th === th || (u.ts || []).includes(th), c = IDX.compare(q, k);
     const s = (0.4 * c.cov + 0.6 * c.dice) * (inT ? 1 : 0.95) * (u.a ? 0.85 : 1) * (titleOnly(u) === qHead ? 1 : 0.9);
     if (!byOp.has(key)) byOp.set(key, []);
-    byOp.get(key).push({ k, di, ui, s, inT, cov: c.cov, eq: isEquiv(c) });
+    byOp.get(key).push({ k, di, ui, s, inT, cov: c.cov, eq: isEquiv(c, short) });
   }
   const ops = [];
   byOp.forEach((all, op) => {
     all.sort((a, b) => b.eq - a.eq || b.s - a.s);
-    // Não repete o que já aparece dentro de outro resultado: os itens de uma lista já exibida e o título acima dela.
-    const arr = [], shown = new Set();
-    for (const m of all) {
-      if (arr.length === 6) break;
-      const us = DOCS[m.di].u, u = us[m.ui];
-      if (shown.has(u) || (titleOnly(u) && arr.some(x => x.di === m.di && isDesc(us, x.ui, m.ui)))) continue;
-      arr.push(m); if (introOnly(u)) kids(us, m.ui, 8).forEach(x => shown.add(x));
-    }
+    const arr = all.slice(0, 6);
     ops.push({ op, arr, best: arr[0].s });
   });
   // operações sem nenhuma correspondência também aparecem
@@ -159,17 +142,14 @@ function renderMatchText(text) {
 }
 function matchHTML(m) {
   const d = DOCS[m.di], v = d.u[m.ui], ad = adOf(d, v), showOrig = !!(m.orig && v.o), u = showOrig ? orig(v) : v;
-  const full = introOnly(u), ks = full ? kids(d.u, m.ui, 8) : [];
   let amNote = '';
   if (ad && v.novo) amNote = '<div class="amd">Cláusula incluída pelo ' + esc(ad.nome) + '.</div>';
   else if (ad) amNote = '<div class="amd">' + (showOrig ? 'Redação original, substituída pelo ' : 'Redação vigente, dada pelo ') + esc(ad.nome) + '.<button type="button" data-orig="' + m.k + '">' + (showOrig ? 'Ver redação vigente' : 'Ver redação original') + '</button></div>';
-  const kAd = ks.filter(k => adOf(d, k));
-  if (kAd.length) amNote += '<div class="amd">' + kAd.map(k => 'Cl. ' + esc(k.n) + (k.it ? ' (' + esc(k.it) + ')' : '')).join(', ') + ': redação vigente, dada pelo ' + esc([...new Set(kAd.map(k => adOf(d, k).nome))].join(', ')) + '.</div>';
   const par = u.par != null ? d.u[u.par] : null;
   const ctx = par && u.k === 'i' ? '<div class="ctx">Parte da Cl. ' + esc(par.n) + ': “' + esc(par.x.slice(0, 160)) + (par.x.length > 160 ? '…' : '') + '”</div>' : '';
   const ov = Math.round(m.cov * 100);
   const pg = pgs(u) + (showOrig ? ' da escritura original' : ad ? ' do ' + ad.nome : '');
-  const text = full && !showOrig ? bodyWithKids(d.u, m.ui, 8) : unitText(d, u);
+  const text = unitText(d, u);
   const chips = [u.th].concat(u.ts || []).map((t, i) => '<span class="chip' + (i ? ' g' : '') + '">' + esc(TH(t)) + '</span>').join('');
   return '<div class="m"><div class="ref"><b>' + esc(E.label(u)) + '</b><span>' + esc(pg) + '</span>' + chips +
     (m.inT ? '' : '<span class="chip g">tema diferente</span>') +
@@ -317,7 +297,7 @@ $('#precList').addEventListener('click', e => {
 // ---------- início ----------
 (async function init() {
   try {
-    const res = await fetch('precedentes.json?v=202612221700');
+    const res = await fetch('precedentes.json?v=202612221900');
     const total = 2100000; let got = 0; const rd = res.body && res.body.getReader ? res.body.getReader() : null; let txt = '';
     if (rd) { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; txt += dec.decode(value, { stream: true }); const s = $('#lp'); if (s) s.textContent = Math.min(99, Math.round(100 * got / total)) + '%'; } txt += dec.decode(); }
     else txt = await res.text();

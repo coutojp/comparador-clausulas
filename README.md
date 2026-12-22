@@ -3,7 +3,7 @@
 Ferramenta para comparar a minuta de uma escritura de emissão de debêntures em negociação com escrituras-precedente públicas (concessões rodoviárias).
 
 - Abra a minuta (PDF com texto, DOCX ou texto colado). Ao clicar numa cláusula, a coluna da direita mostra como o mesmo tema foi redigido em cada precedente, com cláusula e página, e pode destacar as diferenças.
-- Quem decide se há cláusula equivalente é a semelhança do texto. O tema só ajuda a ordenar os resultados e nunca descarta um equivalente. Cláusula que só introduz uma lista ("As Debêntures serão depositadas para:") é comparada junto com os itens.
+- Quem decide se há cláusula equivalente é a semelhança do texto. O tema só ajuda a ordenar os resultados e nunca descarta um equivalente. A comparação usa só o texto da cláusula clicada, sem as subcláusulas e os itens abaixo dela.
 - A busca na minuta destaca cada ocorrência da palavra, com botões "Anterior" e "Próxima" (ou Shift+Enter e Enter).
 
 ## Sigilo
