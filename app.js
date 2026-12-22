@@ -3,22 +3,67 @@
 const E = Engine, $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TH = id => (E.THEME_BY_ID[id] || E.THEME_BY_ID.outros).l;
-const CDN = { pdf: 'lib/pdf.min.js', pdfw: 'lib/pdf.worker.min.js', zip: 'lib/jszip.min.js' };
+// Bibliotecas de terceiros, conferidas por hash antes do uso. Nunca rodam nesta página: só no leitor isolado.
+const LIBS = {
+  pdf: [['lib/pdf.min.mjs', 'sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe'], ['lib/pdf.worker.min.mjs', 'sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+']],
+  docx: [['lib/jszip.min.js', 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG']]
+};
 let DOCS = [], BASE_IDS = new Set(), PU = [], IDX = null, MIN = null, SEL = null, CUR_THEME = null, SHOW_DIFF = false, PER_OP = 1;
 const opts = (() => { try { return JSON.parse(localStorage.getItem('cc_opts') || '{}'); } catch (e) { return {}; } })();
 SHOW_DIFF = !!opts.diff; PER_OP = opts.per || 1; const HIDE = new Set(opts.hide || []);
 // Só preferências de exibição vão para o armazenamento local, nunca o conteúdo da minuta.
 const saveOpts = () => { try { localStorage.setItem('cc_opts', JSON.stringify({ diff: SHOW_DIFF, per: PER_OP, hide: [...HIDE] })); } catch (e) {} };
 
-// ---------- scripts sob demanda ----------
-const loaded = {};
-function loadScript(u) { return loaded[u] = loaded[u] || new Promise((ok, ko) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => ko(new Error('Falha ao carregar ' + u)); document.head.appendChild(s); }); }
-async function pdfLib() { await loadScript(CDN.pdf); const L = window.pdfjsLib; L.GlobalWorkerOptions.workerSrc = CDN.pdfw; return L; }
+// ---------- leitor isolado ----------
+// PDF e Word são abertos em leitor.html, num iframe sem acesso a esta página e sem saída para a internet.
+// Cada arquivo tem o seu Worker lá dentro, encerrado assim que a leitura termina ou é cancelada. Só volta texto.
+const V = '?v=202612222300', CANCELADA = new Error('Leitura cancelada.');
+let LEITURA = null; // leitura em andamento: função que a cancela
+const cancelRead = () => { if (LEITURA) LEITURA(); };
+// Código do leitor (público) fica em memória depois do primeiro uso: dá para abrir outro arquivo sem internet.
+const FONTES = {};
+function fonte(u, integrity) {
+  return FONTES[u] = FONTES[u] || fetch(u + V, integrity ? { integrity } : {}).then(r => { if (!r.ok) throw 0; return r.text(); })
+    .catch(() => { delete FONTES[u]; throw new Error('Falha ao carregar ' + u + '. Recarregue a página e tente de novo.'); });
+}
+let QUADRO = null;
+function quadro() {
+  return QUADRO = QUADRO || new Promise(ok => {
+    const fr = document.createElement('iframe');
+    fr.setAttribute('sandbox', 'allow-scripts'); fr.hidden = true; fr.title = 'Leitor isolado'; fr.src = 'leitor.html' + V;
+    fr.onload = () => ok(fr); document.body.appendChild(fr);
+  });
+}
+function lerIsolado(tipo, file, onProg) {
+  cancelRead();
+  return new Promise((ok, ko) => {
+    const canal = new MessageChannel(), porta = canal.port1; let prazo, acabou = false;
+    const fim = (f, v) => { if (acabou) return; acabou = true; clearTimeout(prazo); porta.postMessage('fim'); porta.close(); if (LEITURA === cancelar) LEITURA = null; f(v); };
+    const cancelar = () => fim(ko, CANCELADA);
+    LEITURA = cancelar;
+    porta.onmessage = ({ data: m }) => {
+      if (acabou) return;
+      if (m.vivo) clearTimeout(prazo);
+      else if (m.erro != null) fim(ko, new Error(String(m.erro)));
+      else if (m.r) fim(ok, m.r);
+      else if (onProg) onProg(Number(m.p), Number(m.n));
+    };
+    Promise.all([file.arrayBuffer(), fonte('engine.js'), fonte('leitor-worker.js'), ...LIBS[tipo].map(l => fonte(...l))]).then(async ([buf, motor, leitor, ...libs]) => {
+      if (acabou) return;
+      prazo = setTimeout(() => {
+        if (QUADRO) { QUADRO.then(f => f.remove()); QUADRO = null; }
+        fim(ko, new Error('O leitor isolado não abriu neste navegador. Atualize o navegador ou use “Colar texto”.'));
+      }, 20000);
+      const fr = await quadro(); if (acabou) return;
+      fr.contentWindow.postMessage({ codigo: [motor, '\n', leitor], tarefa: { tipo, buf, libs } }, '*', [canal.port2, buf]);
+    }).catch(err => fim(ko, err));
+  });
+}
 async function fileToPages(file, onProg) {
-  const buf = new Uint8Array(await file.arrayBuffer()), nm = file.name.toLowerCase();
-  if (nm.endsWith('.pdf')) return { pages: await E.pdfToPages(await pdfLib(), buf, onProg), virt: false };
-  if (nm.endsWith('.docx')) { await loadScript(CDN.zip); return { pages: await E.docxToPages(window.JSZip, buf), virt: true }; }
-  return { pages: E.textToPages(new TextDecoder().decode(buf)), virt: true };
+  const nm = file.name.toLowerCase();
+  if (nm.endsWith('.pdf')) return { pages: (await lerIsolado('pdf', file, onProg)).map(p => p.map(String)), virt: false };
+  if (nm.endsWith('.docx')) return { pages: E.docxToPages(await lerIsolado('docx', file)), virt: true };
+  return { pages: E.textToPages(await file.text()), virt: true };
 }
 
 // ---------- índice de precedentes ----------
@@ -36,6 +81,7 @@ const pgs = u => u.q && u.q !== u.p ? 'p. ' + u.p + '–' + u.q : 'p. ' + u.p;
 // ---------- minuta ----------
 // A minuta fica só na memória desta aba (variável MIN): não é gravada nem enviada.
 function setMinuta(m) {
+  cancelRead();
   MIN = m; SEL = null; CUR_THEME = null;
   $('#docName').innerHTML = esc(m.nome) + '<small>' + esc(m.sub || '') + '</small>';
   renderDoc();
@@ -237,7 +283,7 @@ $('#fileIn').addEventListener('change', async e => {
     const u = E.classify(E.segment(pages));
     if (u.filter(x => x.k !== 'pre').length < 3) throw new Error('Pouco texto reconhecido. Se for um PDF digitalizado (imagem), ele precisa de OCR antes.');
     setMinuta({ nome: f.name, sub: u.length + ' cláusulas e itens' + (virt ? '' : ' · ' + pages.length + ' páginas'), u, virt });
-  } catch (err) { $('#doc').innerHTML = '<div class="empty"><h2>Não consegui ler o arquivo</h2><p>' + esc(err.message || err) + '</p></div>'; $('#docName').textContent = f.name; }
+  } catch (err) { if (err === CANCELADA) return; $('#doc').innerHTML = '<div class="empty"><h2>Não consegui ler o arquivo</h2><p>' + esc(err.message || err) + '</p></div>'; $('#docName').textContent = f.name; }
 });
 // Texto colado: o que vier sem numeração (ex.: um trecho copiado do meio de uma cláusula) vira trecho comparável,
 // em vez de ser tratado como preâmbulo. Sem numeração nenhuma, cada parágrafo separado por linha em branco é um trecho.
@@ -270,6 +316,7 @@ function showDemo() {
 }
 
 $('#wipeBtn').addEventListener('click', () => {
+  cancelRead();
   $('#pasteTx').value = ''; $('#pasteName').value = ''; document.querySelectorAll('dialog[open]').forEach(d => d.close());
   if (DOCS.length) showDemo();
   flash('Minuta apagada desta página.');
@@ -291,7 +338,7 @@ $('#precList').addEventListener('click', e => {
 // ---------- início ----------
 (async function init() {
   try {
-    const res = await fetch('precedentes.json?v=202612222200');
+    const res = await fetch('precedentes.json' + V);
     const total = 2100000; let got = 0; const rd = res.body && res.body.getReader ? res.body.getReader() : null; let txt = '';
     if (rd) { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; txt += dec.decode(value, { stream: true }); const s = $('#lp'); if (s) s.textContent = Math.min(99, Math.round(100 * got / total)) + '%'; } txt += dec.decode(); }
     else txt = await res.text();

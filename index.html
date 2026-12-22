@@ -6,10 +6,11 @@
 <title>Comparador de cláusulas</title>
 <meta name="description" content="Ferramenta de comparação de cláusulas de escrituras de emissão de debêntures. À esquerda fica a minuta em negociação (PDF, DOCX ou texto colado); ao clicar numa cláusula, a direita mostra como o mesmo tema foi redigido em escrituras-precedente, com documento, cláusula e página e diferenças destacadas. Parecido com um comparador de redlines ou uma base de precedentes jurídicos.">
 <!-- Sigilo: esta política impede a página de se comunicar com qualquer outro site. Scripts, fontes e dados vêm só deste endereço,
-     e nenhum envio (fetch, formulário, imagem externa) para fora é permitido pelo navegador. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+     e nenhum envio (fetch, formulário, imagem externa) para fora é permitido pelo navegador.
+     Os leitores de PDF e Word não rodam aqui: ficam isolados em leitor.html, com uma política ainda mais restrita. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'none'; frame-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="fonts/fonts.css?v=202612222200">
+<link rel="stylesheet" href="fonts/fonts.css?v=202612222300">
 <style>
 /* VOICE: formal e preciso, como uma mesa de trabalho de advogado; nada decorativo.
    IDEA: duas folhas lado a lado — a minuta anotada e o caderno de precedentes.
@@ -171,7 +172,7 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Fechar</button></div>
 </div></dialog>
 
-<script src="engine.js?v=202612222200"></script>
-<script src="app.js?v=202612222200"></script>
+<script src="engine.js?v=202612222300"></script>
+<script src="app.js?v=202612222300"></script>
 </body>
 </html>
