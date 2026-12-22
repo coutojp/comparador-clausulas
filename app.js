@@ -25,7 +25,7 @@ async function fileToPages(file, onProg) {
 function rebuildIndex() {
   PU = [];
   DOCS.forEach((d, di) => { d.u.forEach((u, ui) => { if (u.k === 'pre') return; PU.push({ di, ui }); }); });
-  IDX = new E.Index(PU.map(p => DOCS[p.di].u[p.ui]));
+  IDX = new E.Index(PU.map(p => { const a = DOCS[p.di].u; return { t: a[p.ui].t, x: bodyWithKids(a, p.ui, 8) }; })); // cláusula que só introduz lista entra com os itens
 }
 const docById = id => DOCS.find(d => d.id === id);
 // Aditamentos já vêm incorporados à escritura: u.ad aponta o aditamento que deu a redação, u.o guarda a redação original.
@@ -41,21 +41,55 @@ function setMinuta(m) {
   renderDoc();
   $('#rp').innerHTML = '<div class="empty"><h2>Selecione uma cláusula</h2><p>Clique em qualquer cláusula da minuta, ou selecione um trecho com o mouse, para ver como o mesmo tema foi redigido nas escrituras-precedente.</p></div>';
 }
+// Busca na minuta: sem diferenciar maiúsculas nem acentos. Devolve os trechos [início, fim] de cada ocorrência no texto original.
+function findHits(s, q) {
+  if (!q || !E.norm(s).includes(q)) return [];
+  let n = ''; const at = [], hits = [];
+  for (let i = 0; i < s.length; i++) { const c = E.norm(s[i]); for (let j = 0; j < c.length; j++) at.push(i); n += c; }
+  for (let p = n.indexOf(q); p >= 0; p = n.indexOf(q, p + q.length)) hits.push([at[p], p + q.length < at.length ? at[p + q.length] : s.length]);
+  return hits;
+}
+function mark(s, q) {
+  let out = '', last = 0;
+  findHits(s, q).forEach(([a, b]) => { out += esc(s.slice(last, a)) + '<mark>' + esc(s.slice(a, b)) + '</mark>'; last = b; });
+  return out + esc(s.slice(last));
+}
+const findQuery = () => { const q = E.norm($('#find').value.replace(/\s+/g, ' ').trim()); return q.length > 1 ? q : ''; };
+let HITS = [], HIT = -1;
+function goHit(i) {
+  if (!HITS.length) return;
+  if (HITS[HIT]) HITS[HIT].classList.remove('cur');
+  HIT = (i + HITS.length) % HITS.length;
+  const el = HITS[HIT]; el.classList.add('cur'); $('#findCount').textContent = (HIT + 1) + ' de ' + HITS.length;
+  scrollLeftTo(el);
+}
+function scrollLeftTo(el) { const l = $('#left'), r = el.getBoundingClientRect(), lr = l.getBoundingClientRect(); l.scrollTop += r.top - lr.top - l.clientHeight / 2; }
+function runFind() {
+  const was = HITS[HIT] && HITS[HIT].closest('.u').dataset.i;
+  renderDoc();
+  if (HITS.length) goHit(0);
+  else if (!findQuery() && was != null) { const el = document.querySelector('.u[data-i="' + was + '"]'); if (el) scrollLeftTo(el); } // busca limpa: a minuta volta inteira, no ponto em que estava
+}
 function renderDoc() {
-  const f = $('#themeFilter').value, q = E.norm($('#find').value.trim());
+  const f = $('#themeFilter').value, q = findQuery();
   let lastH = null, html = ''; const src = MIN.srcId ? docById(MIN.srcId) : null;
   MIN.u.forEach((u, i) => {
     if (f && u.th !== f && !(u.ts || []).includes(f)) return;
-    if (q && !E.norm((u.t || '') + ' ' + u.x).includes(q)) return;
+    const an = u.k === 'anexo', ttl = an ? u.h || u.t : '';
+    if (q && !E.norm(u.x).includes(q) && !E.norm(ttl).includes(q)) return;
     const h = u.a ? u.a + (u.h ? ' — ' + u.h : '') : (u.h || '');
     if (h && h !== lastH && u.k !== 'anexo') html += '<div class="sec">' + esc(h) + '</div>';
     lastH = h;
     const cls = 'u' + (u.k === 'i' ? ' it' : '') + (u.k === 'anexo' ? ' an' : '') + (u.k === 'pre' ? ' pre' : '') + (SEL && SEL.i === i ? ' sel' : '');
     const num = u.k === 'i' ? '(' + u.it + ')' : u.k === 'anexo' ? u.a : u.k === 'pre' ? 'Preâmb.' : (u.n || 'Trecho');
-    const tx = u.k === 'anexo' ? '<span class="tt">' + esc(u.h || u.t) + '</span> ' + esc(u.x.slice(0, 400)) + (u.x.length > 400 ? '…' : '') : esc(u.x);
+    const tx = an ? '<span class="tt">' + mark(ttl, q) + '</span> ' + (q ? mark(u.x, q) : esc(u.x.slice(0, 400)) + (u.x.length > 400 ? '…' : '')) : mark(u.x, q);
     html += '<div class="' + cls + '" data-i="' + i + '" tabindex="0" role="button"><div class="n">' + esc(num) + '</div><div class="tx">' + tx + '<span class="chip">' + esc(u.free ? 'Sem tema' : TH(u.th)) + '</span>' + (adOf(src, u) ? '<span class="chip g">' + (u.novo ? 'incluída pelo ' : 'redação do ') + esc(adOf(src, u).nome) + '</span>' : '') + '</div></div>';
   });
   $('#doc').innerHTML = html || '<p class="empty">Nenhuma cláusula com esse filtro.</p>';
+  HITS = [...document.querySelectorAll('#doc mark')]; HIT = -1;
+  $('#left').classList.toggle('finding', !!q); $('#findNav').hidden = !q;
+  $('#findCount').textContent = HITS.length ? HITS.length + (HITS.length > 1 ? ' ocorrências' : ' ocorrência') : 'Não encontrada';
+  $('#findPrev').disabled = $('#findNext').disabled = !HITS.length;
 }
 function selectUnit(i, scroll, auto) {
   const u = MIN.u[i]; SEL = { i, u, x: bodyWithKids(MIN.u, i, 8), t: u.t, label: minLabel(u) }; CUR_THEME = u.free ? '' : u.th;
@@ -65,32 +99,55 @@ function selectUnit(i, scroll, auto) {
   if (!auto && window.matchMedia('(max-width:900px)').matches) $('#right').scrollIntoView({ behavior: 'smooth' });
 }
 function isDesc(arr, j, i) { let g = 0, p = arr[j].par; while (p != null && g++ < 12) { if (p === i) return true; p = arr[p].par; } return false; }
-function kids(arr, i, max) { const out = []; for (let j = i + 1; j < arr.length && out.length < (max || 12); j++) { if (!isDesc(arr, j, i)) break; out.push(arr[j]); } return out; }
-const titleOnly = u => u.k === 'c' && u.x.length < 110 && !/[.;]$/.test(u.x);
-function bodyWithKids(arr, i, max) { const u = arr[i]; if (!titleOnly(u) && !(u.k === 'c' && /:$/.test(u.x))) return u.x; const ks = kids(arr, i, max); return u.x + (ks.length ? '\n' + ks.map(k => (k.k === 'i' ? '(' + k.it + ') ' : k.n + ' ') + k.x).join('\n') : ''); }
+function kids(arr, i, max) {
+  const u = arr[i], out = [];
+  for (let j = i + 1; j < arr.length && out.length < (max || 12); j++) {
+    const v = arr[j], ok = u.k === 'i' ? v.k === 'i' && v.par === u.par && v.it.startsWith(u.it + ')(') : isDesc(arr, j, i); // item (a) com subitens (a)(i), (a)(ii)…
+    if (!ok) break; out.push(v);
+  }
+  return out;
+}
+const titleOnly = u => u.k === 'c' && u.x.length < 110 && !/[.;:]$/.test(u.x);
+// Título ou texto que só introduz uma lista (“…depositadas para:”): lido junto com os itens.
+const introOnly = u => titleOnly(u) || ((u.k === 'c' || u.k === 'i') && /:$/.test(u.x));
+function bodyWithKids(arr, i, max) { const u = arr[i]; if (!introOnly(u)) return u.x; const ks = kids(arr, i, max); return u.x + (ks.length ? '\n' + ks.map(k => (k.k === 'i' ? '(' + k.it + ') ' : k.n + ' ') + k.x).join('\n') : ''); }
 function minLabel(u) { return u.k === 'pre' ? 'Preâmbulo' : u.k === 'anexo' ? u.a : !u.n ? 'Texto colado' : 'Cláusula ' + u.n + (u.it ? ' (' + u.it + ')' : ''); }
 
 // ---------- correspondências ----------
+// O texto decide se há equivalente; o tema só ajuda a ordenar (decisão do usuário). Ninguém é descartado por causa do tema.
+const isEquiv = c => c.cov >= 0.35 && (c.cov >= 0.6 || c.dice >= 0.25);
 function findMatches() {
-  const qtext = (SEL.t || '') + ' ' + SEL.x, th = CUR_THEME;
+  const qtext = (SEL.t || '') + ' ' + SEL.x, th = CUR_THEME, qHead = !!(SEL.u && titleOnly(SEL.u));
   const { scores, q } = IDX.search(qtext);
   const byOp = new Map();
   for (let k = 0; k < PU.length; k++) {
-    const s = scores[k]; if (!s) continue;
+    if (!scores[k]) continue;
     const { di, ui } = PU[k], d = DOCS[di];
     if (MIN.srcId && d.id === MIN.srcId) continue;
-    const u = d.u[ui], inT = !th || u.th === th || (u.ts || []).includes(th);
-    const adj = s * (inT ? 1 : 0.3) * (u.a ? 0.6 : 1);
-    const key = d.op; if (HIDE.has(key)) continue; if (!byOp.has(key)) byOp.set(key, []);
-    byOp.get(key).push({ k, di, ui, s: adj, inT });
+    const key = d.op; if (HIDE.has(key)) continue;
+    const u = d.u[ui], inT = !th || u.th === th || (u.ts || []).includes(th), c = IDX.compare(q, k);
+    const s = (0.4 * c.cov + 0.6 * c.dice) * (inT ? 1 : 0.95) * (u.a ? 0.85 : 1) * (titleOnly(u) === qHead ? 1 : 0.9);
+    if (!byOp.has(key)) byOp.set(key, []);
+    byOp.get(key).push({ k, di, ui, s, inT, cov: c.cov, eq: isEquiv(c) });
   }
   const ops = [];
-  byOp.forEach((arr, op) => { arr.sort((a, b) => b.s - a.s); arr.length = Math.min(arr.length, 6); arr.forEach(m => { if (m.inT && IDX.coverage(q, m.k) < (th ? 0.45 : 0.2)) m.inT = false; }); ops.push({ op, arr, best: arr[0].s }); });
+  byOp.forEach((all, op) => {
+    all.sort((a, b) => b.eq - a.eq || b.s - a.s);
+    // Não repete o que já aparece dentro de outro resultado: os itens de uma lista já exibida e o título acima dela.
+    const arr = [], shown = new Set();
+    for (const m of all) {
+      if (arr.length === 6) break;
+      const us = DOCS[m.di].u, u = us[m.ui];
+      if (shown.has(u) || (titleOnly(u) && arr.some(x => x.di === m.di && isDesc(us, x.ui, m.ui)))) continue;
+      arr.push(m); if (introOnly(u)) kids(us, m.ui, 8).forEach(x => shown.add(x));
+    }
+    ops.push({ op, arr, best: arr[0].s });
+  });
   // operações sem nenhuma correspondência também aparecem
   const seen = new Set(ops.map(o => o.op));
   DOCS.forEach(d => { if (!seen.has(d.op) && !HIDE.has(d.op) && !(MIN.srcId && d.id === MIN.srcId)) { seen.add(d.op); ops.push({ op: d.op, arr: [], best: 0 }); } });
-  ops.sort((a, b) => (b.arr[0] && b.arr[0].inT) - (a.arr[0] && a.arr[0].inT) || b.best - a.best);
-  return { ops, q };
+  ops.sort((a, b) => !!(b.arr[0] && b.arr[0].eq) - !!(a.arr[0] && a.arr[0].eq) || b.best - a.best);
+  return { ops };
 }
 
 function unitText(d, u) { return (u.t && !u.x.startsWith(u.t) ? u.t + ': ' : '') + u.x; }
@@ -100,9 +157,9 @@ function renderMatchText(text) {
   if (!df) return esc(text) + '<div class="note">Texto longo demais para destacar diferenças.</div>';
   return df.map(p => p.t === '=' ? esc(p.s) : p.t === '+' ? '<ins>' + esc(p.s) + '</ins>' : '<del>' + esc(p.s) + '</del>').join(' ');
 }
-function matchHTML(m, q) {
+function matchHTML(m) {
   const d = DOCS[m.di], v = d.u[m.ui], ad = adOf(d, v), showOrig = !!(m.orig && v.o), u = showOrig ? orig(v) : v;
-  const full = titleOnly(u) || (u.k === 'c' && /:$/.test(u.x)), ks = full ? kids(d.u, m.ui, 8) : [];
+  const full = introOnly(u), ks = full ? kids(d.u, m.ui, 8) : [];
   let amNote = '';
   if (ad && v.novo) amNote = '<div class="amd">Cláusula incluída pelo ' + esc(ad.nome) + '.</div>';
   else if (ad) amNote = '<div class="amd">' + (showOrig ? 'Redação original, substituída pelo ' : 'Redação vigente, dada pelo ') + esc(ad.nome) + '.<button type="button" data-orig="' + m.k + '">' + (showOrig ? 'Ver redação vigente' : 'Ver redação original') + '</button></div>';
@@ -110,20 +167,20 @@ function matchHTML(m, q) {
   if (kAd.length) amNote += '<div class="amd">' + kAd.map(k => 'Cl. ' + esc(k.n) + (k.it ? ' (' + esc(k.it) + ')' : '')).join(', ') + ': redação vigente, dada pelo ' + esc([...new Set(kAd.map(k => adOf(d, k).nome))].join(', ')) + '.</div>';
   const par = u.par != null ? d.u[u.par] : null;
   const ctx = par && u.k === 'i' ? '<div class="ctx">Parte da Cl. ' + esc(par.n) + ': “' + esc(par.x.slice(0, 160)) + (par.x.length > 160 ? '…' : '') + '”</div>' : '';
-  const ov = Math.round(IDX.coverage(q, m.k) * 100);
+  const ov = Math.round(m.cov * 100);
   const pg = pgs(u) + (showOrig ? ' da escritura original' : ad ? ' do ' + ad.nome : '');
   const text = full && !showOrig ? bodyWithKids(d.u, m.ui, 8) : unitText(d, u);
   const chips = [u.th].concat(u.ts || []).map((t, i) => '<span class="chip' + (i ? ' g' : '') + '">' + esc(TH(t)) + '</span>').join('');
   return '<div class="m"><div class="ref"><b>' + esc(E.label(u)) + '</b><span>' + esc(pg) + '</span>' + chips +
-    (m.inT ? '' : '<span class="chip g">fora do tema</span>') +
+    (m.inT ? '' : '<span class="chip g">tema diferente</span>') +
     '<span class="meter" title="Quanto dos termos da cláusula da minuta aparece neste precedente"><i><b style="width:' + ov + '%"></b></i>' + ov + '%</span>' +
     '<button class="lnk" type="button" data-copy="' + m.k + '">Copiar</button></div>' + amNote + ctx +
     '<div class="tx">' + renderMatchText(text) + '</div></div>';
 }
-let LAST = null; const ORIG = new Set(), EXPAND = new Set(), NEAR = new Set();
+const ORIG = new Set(), EXPAND = new Set(), NEAR = new Set();
 function renderRight() {
   if (!SEL) return;
-  const { ops, q } = findMatches(); LAST = { ops, q };
+  const { ops } = findMatches();
   const themeOpts = '<option value=""' + (!CUR_THEME ? ' selected' : '') + '>Sem tema (base inteira)</option>' + E.THEMES.concat([E.THEME_BY_ID.outros]).map(t => '<option value="' + t.id + '"' + (t.id === CUR_THEME ? ' selected' : '') + '>' + esc(t.l) + '</option>').join('');
   let h = '<div class="q"><div class="lab">Comparando: ' + esc(SEL.label) + '</div>' +
     '<div class="meta"><label class="note" for="selTheme">Tema</label><select id="selTheme">' + themeOpts + '</select>' + '</div>' +
@@ -138,14 +195,14 @@ function renderRight() {
     const ads = (d0 && d0.ads) || [];
     h += '<article class="card"><div class="hd"><span class="op">' + esc(o.op) + '</span>' + (d0 && d0.data ? '<span class="note">Emissão ' + esc(d0.data) + '</span>' : '') +
       '<span class="dn">' + esc(d0 ? d0.nome : '') + (ads.length ? ' · texto consolidado com o ' + esc(ads.map(a => a.nome).join(', ')) : '') + (d0 && d0.arquivo ? ' · arquivo' + (ads.length ? 's' : '') + ' ' + esc([d0, ...ads].map(x => '“' + x.arquivo + '”').join(' e ')) : '') + '</span></div>';
-    const good = o.arr.filter(m => m.inT);
+    const good = o.arr.filter(m => m.eq);
     if (!good.length) {
       h += '<div class="none absent">Na escritura de ' + esc(o.op) + ' não há cláusula equivalente a esta.' + (o.arr.length ? ' <button class="lnk" type="button" data-near="' + esc(o.op) + '">' + (NEAR.has(o.op) ? 'Ocultar trecho mais parecido' : 'Ver o trecho mais parecido') + '</button>' : '') + '</div>';
-      if (NEAR.has(o.op) && o.arr[0]) { o.arr[0].orig = ORIG.has(o.arr[0].k); h += matchHTML(o.arr[0], q); }
+      if (NEAR.has(o.op) && o.arr[0]) { o.arr[0].orig = ORIG.has(o.arr[0].k); h += matchHTML(o.arr[0]); }
       h += '</article>'; return;
     }
     const list = good.slice(0, EXPAND.has(o.op) ? 6 : PER_OP);
-    list.forEach(m => { m.orig = ORIG.has(m.k); h += matchHTML(m, q); });
+    list.forEach(m => { m.orig = ORIG.has(m.k); h += matchHTML(m); });
     const rest = good.length - list.length;
     if (rest > 0) h += '<div class="more"><button class="lnk" type="button" data-exp="' + esc(o.op) + '">Mais ' + rest + ' correspondência' + (rest > 1 ? 's' : '') + '</button></div>';
     else if (EXPAND.has(o.op)) h += '<div class="more"><button class="lnk" type="button" data-exp="' + esc(o.op) + '">Mostrar menos</button></div>';
@@ -190,8 +247,11 @@ $('#rp').addEventListener('click', e => {
     navigator.clipboard.writeText(txt).then(() => flash('Redação copiada com a referência.'), () => flash('Não foi possível copiar; selecione o texto manualmente.'));
   }
 });
-$('#themeFilter').addEventListener('change', renderDoc);
-let findT; $('#find').addEventListener('input', () => { clearTimeout(findT); findT = setTimeout(renderDoc, 150); });
+$('#themeFilter').addEventListener('change', runFind);
+let findT; $('#find').addEventListener('input', () => { clearTimeout(findT); findT = setTimeout(runFind, 150); });
+$('#find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); goHit(HIT + (e.shiftKey ? -1 : 1)); } });
+$('#findPrev').addEventListener('click', () => goHit(HIT - 1));
+$('#findNext').addEventListener('click', () => goHit(HIT + 1));
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
 $('#fileIn').addEventListener('change', async e => {
@@ -257,7 +317,7 @@ $('#precList').addEventListener('click', e => {
 // ---------- início ----------
 (async function init() {
   try {
-    const res = await fetch('precedentes.json?v=202612221500');
+    const res = await fetch('precedentes.json?v=202612221700');
     const total = 2100000; let got = 0; const rd = res.body && res.body.getReader ? res.body.getReader() : null; let txt = '';
     if (rd) { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; txt += dec.decode(value, { stream: true }); const s = $('#lp'); if (s) s.textContent = Math.min(99, Math.round(100 * got / total)) + '%'; } txt += dec.decode(); }
     else txt = await res.text();

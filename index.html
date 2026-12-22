@@ -9,7 +9,7 @@
      e nenhum envio (fetch, formulário, imagem externa) para fora é permitido pelo navegador. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="fonts/fonts.css?v=202612221500">
+<link rel="stylesheet" href="fonts/fonts.css?v=202612221700">
 <style>
 /* VOICE: formal e preciso, como uma mesa de trabalho de advogado; nada decorativo.
    IDEA: duas folhas lado a lado — a minuta anotada e o caderno de precedentes.
@@ -92,6 +92,9 @@ input[type=search]{flex:1 1 160px}
 .lnk{border:0;background:none;color:var(--acc);padding:4px 0;font-size:13px;font-weight:500;min-height:32px}
 ins{background:var(--inssoft);color:var(--ins);text-decoration:none;border-radius:2px}
 del{background:var(--delsoft);color:var(--del);text-decoration:line-through;border-radius:2px}
+.fnav{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}.fnav[hidden]{display:none}.fnav span{min-width:74px;white-space:nowrap}.fnav .btn{color:var(--ink)}
+mark{background:light-dark(#ffe58a,#6b5600);color:inherit;border-radius:2px}
+mark.cur{background:light-dark(#ff9d2e,#ffb454);color:#14110f;outline:2px solid light-dark(#b85c00,#ffd9a3)}
 .legend{font-size:12px;color:var(--mute)}
 .none{padding:10px 16px 14px;color:var(--mute);font-size:13.5px}
 .none.absent{color:var(--ink);font-size:14.5px;padding-top:4px}
@@ -119,7 +122,7 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
 #loading{padding:40px 22px;color:var(--mute)}
 .sigilo{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px max(2vw,14px);background:var(--accsoft);border-bottom:1px solid var(--line);font-size:13px;color:var(--ink)}
 .sigilo b{font-weight:600}.sigilo .lnk{font-size:13px}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);height:auto}.pane{overflow:visible}#left{border-right:0;border-bottom:1px solid var(--line);max-height:70vh;overflow:auto}.bar{position:static}.form{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);height:auto}.pane{overflow:visible}#left{border-right:0;border-bottom:1px solid var(--line);max-height:70vh;overflow:auto}.bar{position:static}#left.finding .bar{position:sticky}#left.finding .docname{display:none}.form{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){header h1{font-size:21px}.u{grid-template-columns:44px minmax(0,1fr)}.sec{padding-left:50px}.doc,.rp{padding-inline:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -141,6 +144,7 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
       <div class="docname" id="docName">Carregando precedentes…</div>
       <select id="themeFilter" aria-label="Filtrar por tema"><option value="">Todos os temas</option></select>
       <input type="search" id="find" placeholder="Buscar na minuta" aria-label="Buscar na minuta">
+      <div class="fnav" id="findNav" hidden><span id="findCount" role="status"></span><button class="btn sm" type="button" id="findPrev" title="Shift+Enter">Anterior</button><button class="btn sm" type="button" id="findNext" title="Enter">Próxima</button></div>
     </div>
     <div class="doc" id="doc"><div id="loading">Carregando a base de precedentes… <span id="lp"></span></div></div>
     <button class="btn sm pri" id="floatSel" type="button">Comparar trecho selecionado</button>
@@ -167,7 +171,7 @@ textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Fechar</button></div>
 </div></dialog>
 
-<script src="engine.js?v=202612221500"></script>
-<script src="app.js?v=202612221500"></script>
+<script src="engine.js?v=202612221700"></script>
+<script src="app.js?v=202612221700"></script>
 </body>
 </html>
