@@ -78,6 +78,18 @@ var Engine = (function () {
     var started = !opts.startAt, prev = '', quoteDepth = 0, lastByNum = {}, lastLetter = '';
     var isRoman = function (s) { return /^(?=[ivxlc]+$)c{0,3}(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$/.test(s); };
     var nextLetter = function (s) { return s.length === 1 ? String.fromCharCode(s.charCodeAt(0) + 1) : s[0] === 'z' ? 'aa' : String.fromCharCode(s.charCodeAt(0) + 1).repeat(s.length); };
+    var romanVal = function (s) { var v = { i: 1, v: 5, x: 10, l: 50, c: 100 }, r = 0; for (var i = 0; i < s.length; i++) r += v[s[i]] < (v[s[i + 1]] || 0) ? -v[s[i]] : v[s[i]]; return r; };
+    // O "e" de "...; e" encerra o penúltimo item da lista; não é referência a outro item ("itens (a) e").
+    // Vale quando a linha seguinte traz o item que continua a sequência: (a) → (b), (i) → (ii).
+    function nextInList(lab) {
+      if (!/;\s*(e|ou|e\/ou)\s*$/i.test(prev) || !cur || cur.k !== 'i') return false;
+      var last = cur.it.split(')(').pop();
+      // Se o item atual já traz a sua própria lista no meio do texto ("que (a) ...; e"), o (b) é dela.
+      var inner = function (l) { return cur.x.split('(' + l + ')').slice(0, -1).some(function (antes) { return !refWord.test(antes); }); };
+      if (lab === nextLetter(last) && !inner(last)) return true;
+      if (lastLetter && lab === nextLetter(lastLetter) && !inner(lastLetter)) return true;
+      return isRoman(lab) && isRoman(last) && romanVal(lab) === romanVal(last) + 1 && !inner(last);
+    }
     function push(u) { u.i = units.length; units.push(u); cur = u; return u; }
     function append(t, p) {
       if (!cur) return;
@@ -123,7 +135,7 @@ var Engine = (function () {
           countQuotes(cm[1] + cm[5]); prev = t; continue;
         }
         var im = t.match(RX_ITEM);
-        if (im && cur && (endsSentence(prev) || prev === '') && !refWord.test(prev)) {
+        if (im && cur && (endsSentence(prev) || prev === '') && (!refWord.test(prev) || nextInList(im[1]))) {
           var base = cur.k === 'i' ? units[cur.par] : cur;
           if (base && base.k !== 'anexo') {
             var lab = im[1];
@@ -242,7 +254,9 @@ var Engine = (function () {
       this.len[i] = tk.length; tot += tk.length; this.sets.push(tf);
     }
     this.avg = tot / Math.max(1, units.length); this.N = units.length;
+    var self = this; this.w = this.sets.map(function (st) { var t = 0; for (var w in st) t += self.idf(w); return t; });
   }
+  Index.prototype.idf = function (w) { var p = this.post[w], df = p ? p.length / 2 : 0; return Math.log(1 + (this.N - df + 0.5) / (df + 0.5)); };
   Index.prototype.search = function (text) {
     var q = {}, tk = tokens(text); tk.forEach(function (w) { q[w] = 1; });
     var sc = new Float32Array(this.N), k1 = 1.2, b = 0.75;
@@ -253,14 +267,12 @@ var Engine = (function () {
     }
     return { scores: sc, q: q };
   };
-  Index.prototype.coverage = function (q, i) { // fração (ponderada por idf) dos termos da minuta presentes no precedente
+  // Semelhança de texto entre a minuta (q) e o precedente i, com os termos raros pesando mais:
+  // cov = parte dos termos da minuta presente no precedente; dice = semelhança nos dois sentidos.
+  Index.prototype.compare = function (q, i) {
     var s = this.sets[i], tot = 0, hit = 0;
-    for (var w in q) { var p = this.post[w], df = p ? p.length / 2 : 0, idf = Math.log(1 + (this.N - df + 0.5) / (df + 0.5)); tot += idf; if (s[w]) hit += idf; }
-    return tot ? hit / tot : 0;
-  };
-  Index.prototype.overlap = function (q, i) { // proporção de termos da minuta presentes no precedente (Dice)
-    var s = this.sets[i], inter = 0, nq = 0, ns = 0; for (var w in q) { nq++; if (s[w]) inter++; } for (var v in s) ns++;
-    return nq + ns ? 2 * inter / (nq + ns) : 0;
+    for (var w in q) { var v = this.idf(w); tot += v; if (s[w]) hit += v; }
+    return { cov: tot ? hit / tot : 0, dice: tot + this.w[i] ? 2 * hit / (tot + this.w[i]) : 0 };
   };
 
   // ---------- Diff por palavras ----------
