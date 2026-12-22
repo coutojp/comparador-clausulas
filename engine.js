@@ -184,17 +184,45 @@ var Engine = (function () {
     return (u.a ? u.a + ', ' : '') + s;
   }
 
-  // Liga aditamento → escritura: unidades em nova redação (entre aspas) com o mesmo número
-  function linkAmendment(baseUnits, adUnits, adId) {
-    var map = {}; baseUnits.forEach(function (u) { if (u.k !== 'pre' && !u.a) map[u.n + '|' + u.it] = u; });
-    var n = 0;
-    adUnits.forEach(function (a) {
-      if (!a.nq || !a.n) return;
-      var b = map[a.n + '|' + a.it];
-      if (b) { (b.am = b.am || []).push({ d: adId, i: a.i }); a.base = b.i; a.th = b.th; a.ts = b.ts; n++; }
-      else a.novo = 1;
+  // Consolida a escritura com um aditamento: devolve um único texto, na redação vigente.
+  // Entram as unidades do aditamento em nova redação (entre aspas): as de mesmo número substituem as da escritura,
+  // as demais são incluídas na ordem numérica. ad = posição do aditamento na lista do documento.
+  // Cada unidade alterada guarda a redação original em `o` {x, p, q}; a incluída leva `novo`.
+  // Rodar antes de classify(). Exclusões de cláusula não são detectadas: conferir o relatório devolvido.
+  function cmpNum(a, b) {
+    var A = a.split('.'), B = b.split('.');
+    for (var i = 0; i < Math.max(A.length, B.length); i++) { var d = (A[i] == null ? -1 : +A[i]) - (B[i] == null ? -1 : +B[i]); if (d) return d; }
+    return 0;
+  }
+  function trimCloseQuote(x) { // aspas que fecham a transcrição (a de abertura já saiu na segmentação)
+    var o = (x.match(/“/g) || []).length, c = (x.match(/”/g) || []).length;
+    return c > o ? x.replace(/”\s*\.?\s*$/, '').trim() : x;
+  }
+  function consolidate(baseUnits, adUnits, ad) {
+    var out = baseUnits.slice(), rep = { alteradas: [], incluidas: [], iguais: [] };
+    var same = function (x, y) { return x.replace(/\s+/g, '') === y.replace(/\s+/g, ''); };
+    var find = function (n, it) { return out.find(function (u) { return !u.a && u.k !== 'pre' && u.n === n && (u.it || '') === (it || ''); }); };
+    var par = new Map(), byI = {}; baseUnits.forEach(function (u) { byI[u.i] = u; });
+    baseUnits.forEach(function (u) { if (u.par != null) par.set(u, byI[u.par]); });
+    adUnits.filter(function (a) { return a.nq && a.n && !a.a; }).forEach(function (a) {
+      var x = trimCloseQuote(a.x), nome = a.n + (a.it ? ' (' + a.it + ')' : ''), b = find(a.n, a.it);
+      if (b) {
+        if (same(b.x, x)) { rep.iguais.push(nome); return; }
+        if (!b.o && !b.novo) b.o = { x: b.x, p: b.p, q: b.q };
+        b.x = x; b.t = a.t; b.p = a.p; b.q = a.q; b.ad = ad; rep.alteradas.push(nome); return;
+      }
+      var pai = null, parts = a.n.split('.');
+      if (a.it) pai = find(a.n, '');
+      for (var d = parts.length - 1; d >= 1 && !pai; d--) pai = find(parts.slice(0, d).join('.'), '');
+      var pos = -1;
+      out.forEach(function (u, i) { if (!u.a && u.k !== 'pre' && u.n && cmpNum(u.n, a.n) <= 0) pos = i; });
+      var ref = pai || out[pos] || {}, novo = { n: a.n, it: a.it, t: a.t, x: x, p: a.p, q: a.q, h: ref.h || '', ht: ref.ht, a: '', k: a.k, ad: ad, novo: 1 };
+      if (pai) par.set(novo, pai);
+      out.splice(pos + 1, 0, novo); rep.incluidas.push(nome);
     });
-    return n;
+    out.forEach(function (u, i) { u.i = i; });
+    out.forEach(function (u) { var q = par.get(u); if (q) u.par = q.i; else delete u.par; });
+    return { u: out, rep: rep };
   }
 
   // ---------- Busca ----------
@@ -342,6 +370,6 @@ var Engine = (function () {
 
   function textToPages(s) { return s.split('\f').map(function (pg) { return pg.split(/\r?\n/); }); }
 
-  return { THEMES: THEMES, THEME_BY_ID: THEME_BY_ID, norm: norm, segment: segment, classify: classify, label: label, linkAmendment: linkAmendment, tokens: tokens, Index: Index, diff: diff, pdfToPages: pdfToPages, docxToPages: docxToPages, textToPages: textToPages };
+  return { THEMES: THEMES, THEME_BY_ID: THEME_BY_ID, norm: norm, segment: segment, classify: classify, label: label, consolidate: consolidate, tokens: tokens, Index: Index, diff: diff, pdfToPages: pdfToPages, docxToPages: docxToPages, textToPages: textToPages };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

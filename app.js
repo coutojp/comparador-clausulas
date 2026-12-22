@@ -24,10 +24,14 @@ async function fileToPages(file, onProg) {
 // ---------- índice de precedentes ----------
 function rebuildIndex() {
   PU = [];
-  DOCS.forEach((d, di) => { if (d.base) return; d.u.forEach((u, ui) => { if (u.k === 'pre') return; PU.push({ di, ui }); }); });
+  DOCS.forEach((d, di) => { d.u.forEach((u, ui) => { if (u.k === 'pre') return; PU.push({ di, ui }); }); });
   IDX = new E.Index(PU.map(p => DOCS[p.di].u[p.ui]));
 }
 const docById = id => DOCS.find(d => d.id === id);
+// Aditamentos já vêm incorporados à escritura: u.ad aponta o aditamento que deu a redação, u.o guarda a redação original.
+const adOf = (d, u) => u.ad != null && d && d.ads ? d.ads[u.ad] : null;
+const orig = u => u.o ? Object.assign({}, u, u.o) : u;
+const pgs = u => u.q && u.q !== u.p ? 'p. ' + u.p + '–' + u.q : 'p. ' + u.p;
 
 // ---------- minuta ----------
 // A minuta fica só na memória desta aba (variável MIN): não é gravada nem enviada.
@@ -39,7 +43,7 @@ function setMinuta(m) {
 }
 function renderDoc() {
   const f = $('#themeFilter').value, q = E.norm($('#find').value.trim());
-  let lastH = null, html = '';
+  let lastH = null, html = ''; const src = MIN.srcId ? docById(MIN.srcId) : null;
   MIN.u.forEach((u, i) => {
     if (f && u.th !== f && !(u.ts || []).includes(f)) return;
     if (q && !E.norm((u.t || '') + ' ' + u.x).includes(q)) return;
@@ -49,7 +53,7 @@ function renderDoc() {
     const cls = 'u' + (u.k === 'i' ? ' it' : '') + (u.k === 'anexo' ? ' an' : '') + (u.k === 'pre' ? ' pre' : '') + (SEL && SEL.i === i ? ' sel' : '');
     const num = u.k === 'i' ? '(' + u.it + ')' : u.k === 'anexo' ? u.a : u.k === 'pre' ? 'Preâmb.' : (u.n || 'Trecho');
     const tx = u.k === 'anexo' ? '<span class="tt">' + esc(u.h || u.t) + '</span> ' + esc(u.x.slice(0, 400)) + (u.x.length > 400 ? '…' : '') : esc(u.x);
-    html += '<div class="' + cls + '" data-i="' + i + '" tabindex="0" role="button"><div class="n">' + esc(num) + '</div><div class="tx">' + tx + '<span class="chip">' + esc(u.free ? 'Sem tema' : TH(u.th)) + '</span></div></div>';
+    html += '<div class="' + cls + '" data-i="' + i + '" tabindex="0" role="button"><div class="n">' + esc(num) + '</div><div class="tx">' + tx + '<span class="chip">' + esc(u.free ? 'Sem tema' : TH(u.th)) + '</span>' + (adOf(src, u) ? '<span class="chip g">' + (u.novo ? 'incluída pelo ' : 'redação do ') + esc(adOf(src, u).nome) + '</span>' : '') + '</div></div>';
   });
   $('#doc').innerHTML = html || '<p class="empty">Nenhuma cláusula com esse filtro.</p>';
 }
@@ -84,7 +88,7 @@ function findMatches() {
   byOp.forEach((arr, op) => { arr.sort((a, b) => b.s - a.s); arr.length = Math.min(arr.length, 6); arr.forEach(m => { if (m.inT && IDX.coverage(q, m.k) < (th ? 0.45 : 0.2)) m.inT = false; }); ops.push({ op, arr, best: arr[0].s }); });
   // operações sem nenhuma correspondência também aparecem
   const seen = new Set(ops.map(o => o.op));
-  DOCS.forEach(d => { if (!d.base && !seen.has(d.op) && !HIDE.has(d.op) && !(MIN.srcId && d.id === MIN.srcId)) { seen.add(d.op); ops.push({ op: d.op, arr: [], best: 0 }); } });
+  DOCS.forEach(d => { if (!seen.has(d.op) && !HIDE.has(d.op) && !(MIN.srcId && d.id === MIN.srcId)) { seen.add(d.op); ops.push({ op: d.op, arr: [], best: 0 }); } });
   ops.sort((a, b) => (b.arr[0] && b.arr[0].inT) - (a.arr[0] && a.arr[0].inT) || b.best - a.best);
   return { ops, q };
 }
@@ -97,22 +101,20 @@ function renderMatchText(text) {
   return df.map(p => p.t === '=' ? esc(p.s) : p.t === '+' ? '<ins>' + esc(p.s) + '</ins>' : '<del>' + esc(p.s) + '</del>').join(' ');
 }
 function matchHTML(m, q) {
-  const d = DOCS[m.di]; let u = d.u[m.ui], src = d, amNote = '';
-  const showOrig = !!(m.orig);
-  if (u.am && u.am.length) {
-    const a = u.am[u.am.length - 1], ad = docById(a.d), au = ad && ad.u[a.i];
-    if (au) {
-      if (!showOrig) { src = ad; u = Object.assign({}, u, { x: au.x, p: au.p, q: au.q }); }
-      amNote = '<div class="amd">' + (showOrig ? 'Redação original. Esta cláusula foi alterada pelo ' : 'Nova redação dada pelo ') + esc(ad.nome) + ' (p. ' + au.p + ').<button type="button" data-orig="' + m.k + '">' + (showOrig ? 'Ver nova redação' : 'Ver redação original') + '</button></div>';
-    }
-  }
+  const d = DOCS[m.di], v = d.u[m.ui], ad = adOf(d, v), showOrig = !!(m.orig && v.o), u = showOrig ? orig(v) : v;
+  const full = titleOnly(u) || (u.k === 'c' && /:$/.test(u.x)), ks = full ? kids(d.u, m.ui, 8) : [];
+  let amNote = '';
+  if (ad && v.novo) amNote = '<div class="amd">Cláusula incluída pelo ' + esc(ad.nome) + '.</div>';
+  else if (ad) amNote = '<div class="amd">' + (showOrig ? 'Redação original, substituída pelo ' : 'Redação vigente, dada pelo ') + esc(ad.nome) + '.<button type="button" data-orig="' + m.k + '">' + (showOrig ? 'Ver redação vigente' : 'Ver redação original') + '</button></div>';
+  const kAd = ks.filter(k => adOf(d, k));
+  if (kAd.length) amNote += '<div class="amd">' + kAd.map(k => 'Cl. ' + esc(k.n) + (k.it ? ' (' + esc(k.it) + ')' : '')).join(', ') + ': redação vigente, dada pelo ' + esc([...new Set(kAd.map(k => adOf(d, k).nome))].join(', ')) + '.</div>';
   const par = u.par != null ? d.u[u.par] : null;
   const ctx = par && u.k === 'i' ? '<div class="ctx">Parte da Cl. ' + esc(par.n) + ': “' + esc(par.x.slice(0, 160)) + (par.x.length > 160 ? '…' : '') + '”</div>' : '';
   const ov = Math.round(IDX.coverage(q, m.k) * 100);
-  const pg = u.q && u.q !== u.p ? 'p. ' + u.p + '–' + u.q : 'p. ' + u.p;
-  const text = src === d && (titleOnly(u) || /:$/.test(u.x)) ? bodyWithKids(d.u, m.ui, 8) : unitText(d, u);
+  const pg = pgs(u) + (showOrig ? ' da escritura original' : ad ? ' do ' + ad.nome : '');
+  const text = full && !showOrig ? bodyWithKids(d.u, m.ui, 8) : unitText(d, u);
   const chips = [u.th].concat(u.ts || []).map((t, i) => '<span class="chip' + (i ? ' g' : '') + '">' + esc(TH(t)) + '</span>').join('');
-  return '<div class="m"><div class="ref"><b>' + esc(E.label(u)) + '</b><span>' + esc(pg) + (src !== d ? ' do aditamento' : '') + '</span>' + chips +
+  return '<div class="m"><div class="ref"><b>' + esc(E.label(u)) + '</b><span>' + esc(pg) + '</span>' + chips +
     (m.inT ? '' : '<span class="chip g">fora do tema</span>') +
     '<span class="meter" title="Quanto dos termos da cláusula da minuta aparece neste precedente"><i><b style="width:' + ov + '%"></b></i>' + ov + '%</span>' +
     '<button class="lnk" type="button" data-copy="' + m.k + '">Copiar</button></div>' + amNote + ctx +
@@ -126,16 +128,16 @@ function renderRight() {
   let h = '<div class="q"><div class="lab">Comparando: ' + esc(SEL.label) + '</div>' +
     '<div class="meta"><label class="note" for="selTheme">Tema</label><select id="selTheme">' + themeOpts + '</select>' + '</div>' +
     '</div>';
-  const allOps = [...new Set(DOCS.filter(d => !d.base && !(MIN.srcId && d.id === MIN.srcId)).map(d => d.op))];
+  const allOps = [...new Set(DOCS.filter(d => !(MIN.srcId && d.id === MIN.srcId)).map(d => d.op))];
   h += '<div class="opts pick"><span>Comparar com:</span>' + allOps.map(o => '<label class="opchk"><input type="checkbox" data-op="' + esc(o) + '"' + (HIDE.has(o) ? '' : ' checked') + '>' + esc(o) + '</label>').join('') + '</div>';
   h += '<div class="opts"><label><input type="checkbox" id="optDiff"' + (SHOW_DIFF ? ' checked' : '') + '>Destacar diferenças em relação à minuta</label>' +
     '<label>Por operação <select id="optPer"><option value="1"' + (PER_OP == 1 ? ' selected' : '') + '>melhor correspondência</option><option value="3"' + (PER_OP == 3 ? ' selected' : '') + '>3 melhores</option></select></label>' +
     (SHOW_DIFF ? '<span class="legend"><ins>só no precedente</ins> · <del>só na minuta</del></span>' : '') + '</div>';
   ops.forEach((o, oi) => {
-    const d0 = DOCS.find(d => d.op === o.op && !d.base);
-    const ads = DOCS.filter(d => d.base && docById(d.base) && docById(d.base).op === o.op);
+    const d0 = DOCS.find(d => d.op === o.op);
+    const ads = (d0 && d0.ads) || [];
     h += '<article class="card"><div class="hd"><span class="op">' + esc(o.op) + '</span>' + (d0 && d0.data ? '<span class="note">Emissão ' + esc(d0.data) + '</span>' : '') +
-      '<span class="dn">' + esc(d0 ? d0.nome : '') + (ads.length ? ' · com ' + esc(ads.map(a => a.nome.split(' — ')[0]).join(', ')) : '') + (d0 && d0.arquivo ? ' · arquivo “' + esc(d0.arquivo) + '”' : '') + '</span></div>';
+      '<span class="dn">' + esc(d0 ? d0.nome : '') + (ads.length ? ' · texto consolidado com o ' + esc(ads.map(a => a.nome).join(', ')) : '') + (d0 && d0.arquivo ? ' · arquivo' + (ads.length ? 's' : '') + ' ' + esc([d0, ...ads].map(x => '“' + x.arquivo + '”').join(' e ')) : '') + '</span></div>';
     const good = o.arr.filter(m => m.inT);
     if (!good.length) {
       h += '<div class="none absent">Na escritura de ' + esc(o.op) + ' não há cláusula equivalente a esta.' + (o.arr.length ? ' <button class="lnk" type="button" data-near="' + esc(o.op) + '">' + (NEAR.has(o.op) ? 'Ocultar trecho mais parecido' : 'Ver o trecho mais parecido') + '</button>' : '') + '</div>';
@@ -241,8 +243,10 @@ $('#wipeBtn').addEventListener('click', () => {
 
 // ---------- base de precedentes ----------
 function renderPrecList() {
-  const rows = DOCS.map(d => '<tr><td><b>' + esc(d.op) + '</b>' + '<br><span class="note">' + esc(d.nome) + (d.base ? ' · altera ' + esc((docById(d.base) || {}).op || '') : '') + '</span></td><td>' + esc(d.tipo || '') + '</td><td class="r">' + (d.paginas || '—') + ' p.</td><td class="r">' + d.u.length + '</td><td>' +
-    (!d.base ? '<button class="lnk" type="button" data-asmin="' + esc(d.id) + '">Abrir como minuta</button>' : '') + '</td></tr>').join('');
+  const cls = (d, f) => d.u.filter(f).map(u => u.n + (u.it ? ' (' + u.it + ')' : '')).join(', ');
+  const adLine = (d, a, i) => { const alt = cls(d, u => u.ad === i && !u.novo), inc = cls(d, u => u.ad === i && u.novo); return '<br><span class="note">' + esc(a.nome) + (a.data ? ' (' + esc(a.data) + ')' : '') + ' incorporado ao texto' + (alt ? '. Cláusulas com nova redação: ' + esc(alt) : '') + (inc ? '. Cláusula incluída: ' + esc(inc) : '') + '.</span>'; };
+  const rows = DOCS.map(d => '<tr><td><b>' + esc(d.op) + '</b><br><span class="note">' + esc(d.nome) + '</span>' + (d.ads || []).map((a, i) => adLine(d, a, i)).join('') + '</td><td>' + esc(d.tipo || '') + '</td><td class="r">' + [d, ...(d.ads || [])].map(x => x.paginas || '—').join(' + ') + ' p.</td><td class="r">' + d.u.length + '</td><td>' +
+    '<button class="lnk" type="button" data-asmin="' + esc(d.id) + '">Abrir como minuta</button></td></tr>').join('');
   $('#precList').innerHTML = '<table class="stack"><thead><tr><th>Operação</th><th>Tipo</th><th>Páginas</th><th>Cláusulas</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
 }
 $('#precBtn').addEventListener('click', () => { renderPrecList(); $('#precDlg').showModal(); });
@@ -253,11 +257,11 @@ $('#precList').addEventListener('click', e => {
 // ---------- início ----------
 (async function init() {
   try {
-    const res = await fetch('precedentes.json');
+    const res = await fetch('precedentes.json?v=202612221430');
     const total = 2100000; let got = 0; const rd = res.body && res.body.getReader ? res.body.getReader() : null; let txt = '';
     if (rd) { const dec = new TextDecoder(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; txt += dec.decode(value, { stream: true }); const s = $('#lp'); if (s) s.textContent = Math.min(99, Math.round(100 * got / total)) + '%'; } txt += dec.decode(); }
     else txt = await res.text();
-    DOCS = JSON.parse(txt); DOCS.forEach(d => BASE_IDS.add(d.id));
+    DOCS = JSON.parse(txt); DOCS.forEach(d => { BASE_IDS.add(d.id); d.u.forEach(u => { u.k = u.k || 'c'; }); }); // o arquivo omite o tipo das cláusulas comuns
   } catch (e) { $('#doc').innerHTML = '<div class="empty"><h2>Falha ao carregar os precedentes</h2><p>Recarregue a página.</p></div>'; return; }
   rebuildIndex();
   E.THEMES.concat([E.THEME_BY_ID.outros]).forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.l; $('#themeFilter').appendChild(o); });
